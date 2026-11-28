@@ -1,0 +1,100 @@
+{
+ "scale": 14.0,
+ "units": "metres, real cat-world size (multiply by scale for the game); sizes are Blender X, Y, Z = three.js X, Z, Y",
+ "front": "Blender -Y = three.js +Z",
+ "nodes": [
+  "FishTreat",
+  "SeedTreat",
+  "TreatJar"
+ ],
+ "bytes": 883832,
+ "objects": {
+  "FishTreat": {
+   "size": [
+    0.0228,
+    0.0333,
+    0.0119
+   ],
+   "min": [
+    -0.0114,
+    -0.0165,
+    0.0
+   ],
+   "max": [
+    0.0114,
+    0.0168,
+    0.0119
+   ],
+   "triangles": 736,
+   "materials": [
+    "Treat_Fish"
+   ],
+   "origin": "the middle of its bottom face: it lies flat on z = 0",
+   "nose": "Blender -Y (three.js +Z); the tail is at +Y",
+   "length": 0.0333,
+   "width": 0.0228,
+   "thickness": 0.0119,
+   "notes": "The top face (+Z) has the eye, the pink glaze stripe and the scored scales; the bottom is plain. Spin it about Z (three.js Y) when it flies."
+  },
+  "SeedTreat": {
+   "size": [
+    0.0316,
+    0.0318,
+    0.0138
+   ],
+   "min": [
+    -0.0157,
+    -0.0158,
+    -0.0069
+   ],
+   "max": [
+    0.0159,
+    0.016,
+    0.007
+   ],
+   "triangles": 2135,
+   "materials": [
+    "Treat_Seed"
+   ],
+   "origin": "its centre",
+   "axis": "Blender Z (three.js Y): the disc lies flat",
+   "radius": 0.0159,
+   "thickness": 0.0138,
+   "holdEdge": [
+    0.0,
+    -0.0158,
+    0.0
+   ],
+   "notes": "Both faces and the rim are covered with seeds. holdEdge = the point on its rim toward Blender -Y, in Blender axes (three.js [0, 0, +radius]): put that point at the parrot's SeedSocket and the disc sticks out in front of the beak."
+  },
+  "TreatJar": {
+   "size": [
+    0.082,
+    0.0842,
+    0.1196
+   ],
+   "min": [
+    -0.041,
+    -0.0432,
+    0.0
+   ],
+   "max": [
+    0.041,
+    0.041,
+    0.1196
+   ],
+   "triangles": 12972,
+   "materials": [
+    "Treat_Fish",
+    "Treat_Seed",
+    "Jar_Glass",
+    "Jar_Parts"
+   ],
+   "origin": "the middle of its base (z = 0)",
+   "height": 0.1196,
+   "glassTop": 0.0898,
+   "tagAngleDeg": 6.0,
+   "notes": "One mesh, four materials: Treat_Fish and Treat_Seed (the contents; the same materials as the two treats), Jar_Parts (lid, knob, tag, twine), Jar_Glass (alpha-blended, double-sided, no transmission). The tag and the bow face the front (Blender -Y = three.js +Z), turned a few degrees toward +X (tagAngleDeg)."
+  }
+ }
+}
