@@ -487,7 +487,7 @@ export function demoPose(name, t, home, kitty = null) {
       // over your shoulder: you lob it, the lens follows it over, and pushes in as she leaps at it (and at us)
       const k = easeInOut((t - 0.6) / 1.6), push = easeInOut(t / 5) * 4;
       const c = [TP[0] - u[0] * (7.5 - push) + n[0] * 4.6, TP[1] - u[1] * (7.5 - push) + n[1] * 4.6];
-      const look = [lerp(TP[0] + u[0] * 5, S[0] + u[0] * 1.5, k), lerp(3.4, 2.0, k), lerp(TP[1] + u[1] * 5, S[1] + u[1] * 1.5, k)];
+      const look = [lerp(TP[0] + u[0] * 5, S[0] + u[0] * 1.5, k), lerp(5.8, 4.4, k), lerp(TP[1] + u[1] * 5, S[1] + u[1] * 1.5, k)];   // (high: the action sits low, under the Short's captions)
       return { position: [c[0], lerp(6.0, 5.2, k), c[1]], look, shift: 0 };
     }
     // in front of her, three quarters on: the treat drops in, she lands on it, crunches, and washes
@@ -512,10 +512,10 @@ export function demoPose(name, t, home, kitty = null) {
   if (name === 'parrottreat') {
     // close in front of the perch, off to one side: the cookie comes up into the picture from the left, the bird
     // catches it and gobbles it; then the lens tips down to its thank-you packet landing on the ground
-    const k = easeInOut(t / 6), drop = easeInOut((t - 3.7) / 1.3);
+    const k = easeInOut(t / 6), drop = 0.25 * easeInOut((t - 3.7) / 1.3);   // (only a touch: the bird stays under the Short's captions)
     const [px, pz] = byPerch(lerp(12.5, 11, k), lerp(4.2, 3.4, k));
     const top = byPerch(0.3, -0.8), low = byPerch(3.4, -0.6);
-    return { position: [px, lerp(4.6, 4.3, k) - drop * 1.4, pz], look: [lerp(top[0], low[0], drop), lerp(5.6, 1.6, drop), lerp(top[1], low[1], drop)], shift: 0 };
+    return { position: [px, lerp(4.6, 4.3, k) - drop * 0.6, pz], look: [lerp(top[0], low[0], drop * 0.7), lerp(5.6, 3.0, drop), lerp(top[1], low[1], drop * 0.7)], shift: 0 };   // (a gentle tilt: the bird stays in, under the captions)
   }
   if (name === 'homebed') {
     // the dollhouse view: high in front of the open front, looking down into the room; a slow push in and across,
