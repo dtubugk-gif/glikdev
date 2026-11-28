@@ -33,7 +33,7 @@ export const HOLD = {
 const STEP = 1 / 60;
 const CLIPS = ['Idle', 'Walk', 'Run', 'Wave'];
 // Day 6: two more, played once each (from Idle back to Idle): a jump for joy, and a crouch to stroke a cat
-const ONCE = { Cheer: 1.4, Pet: 2.4 };
+const ONCE = { Cheer: 1.4, Pet: 2.4, Toss: 1.0 };   // (Day 9: Toss, the underarm lob of a treat; its real length comes from the clip)
 /** Day 7 (the owner: "a jump button"): a jump, second by second, and how high it goes (m). The 'Jump' clip in
  *  player.glb is timed to it: it crouches for `crouch`, leaves the ground, lands `air` later, and recovers. */
 export const JUMP = { crouch: 0.1, air: 0.62, land: 0.18, height: 2.6 };
@@ -154,6 +154,14 @@ export function createWalker(o = {}) {
     return { y, xz: 1 / Math.sqrt(y) };
   };
   w.wave = () => { if (!w.target && !w.dir && !w.wand) w.waveUntil = w.t + 2.0; };   // (your waving hand holds the stick)
+  /** Day 9: toss a treat toward (x, z): you stop, turn to it and lob it underarm (the clip lets go at TOSS.release) */
+  w.toss = (x, z) => {
+    w.target = null;
+    w.actName = 'Toss'; w.actUntil = w.t + ONCE.Toss; w.waveUntil = -1; w.tossAt = w.t;
+    w.face = { x, z };
+    return true;
+  };
+  w.tossing = () => w.actName === 'Toss' && w.t < w.actUntil;
   /** Day 6: 'Cheer' (a jump for joy) or 'Pet' (crouch and stroke the cat in front of you), when you are standing still */
   w.act = (name, faceX, faceZ) => {
     if (!ONCE[name] || w.target || w.dir || w.speed > 0.3 || w.t < w.actUntil) return false;
@@ -293,7 +301,7 @@ export function createWalker(o = {}) {
     if (w.t - w.jumpAt < JUMP.total) return { name: 'Jump', rate: 1, once: true, key: w.jumps };
     if (w.speed > PLAYER.walk * 1.35) return { name: 'Run', rate: Math.min(1.5, Math.max(0.8, w.speed / 9.4)) };
     if (w.speed > 0.3) return { name: 'Walk', rate: Math.min(1.6, Math.max(0.6, w.speed / 4.1)) };
-    if (w.t < w.actUntil) return { name: w.actName, rate: 1, once: true };
+    if (w.t < w.actUntil) return { name: w.actName, rate: 1, once: true, key: w.actName === 'Toss' ? w.tossAt : undefined, fade: w.actName === 'Toss' ? 0.12 : undefined };
     if (w.t < w.waveUntil) return { name: 'Wave', rate: 1 };
     return { name: 'Idle', rate: 1 };
   };
@@ -309,6 +317,7 @@ export async function createPlayer(o) {
   const gltf = await new GLTFLoader().loadAsync(o.url);
   const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, c]));
   for (const n of CLIPS) if (!clips[n]) throw new Error(`player.glb has no ${n} clip`);
+  if (clips.Toss) ONCE.Toss = clips.Toss.duration;        // (Day 9: as long as the clip really is)
   const root = new THREE.Group();
   root.name = 'Player';
   const model = gltf.scene;
@@ -392,8 +401,9 @@ export async function createPlayer(o) {
   }
   function holdRod() {
     if (!rod) return;
-    rod.visible = wandOn && model.visible;
-    if (!wandOn) return;
+    const tossing = walker.tossing();                      // (Day 9: the throw needs your arm: the stick waits on your back)
+    rod.visible = wandOn && model.visible && !tossing;
+    if (!wandOn || tossing) return;
     const r = walker.rod();
     rod.position.set(r.grip[0], r.grip[1], r.grip[2]);
     by.set(r.dir[0], r.dir[1], r.dir[2]); bz.set(r.lean[0], r.lean[1], r.lean[2]); bx.crossVectors(by, bz);
@@ -471,6 +481,7 @@ export async function createPlayer(o) {
         else if (s.type === 'cheer' || s.type === 'pet') walker.act(s.type === 'cheer' ? 'Cheer' : 'Pet', s.x, s.z);
         else if (s.type === 'bed' && o.bed) walker.goToBed(o.bed);      // Day 8
         else if (s.type === 'getup') walker.getUp();
+        else if (s.type === 'toss') walker.toss(s.x, s.z);   // Day 9 (recordings: main.js tosses the treat itself)
       }
     }
     walker.step(STEP);
@@ -496,6 +507,16 @@ export async function createPlayer(o) {
     wave() { walker.wave(); },
     /** Day 6: a jump for joy; or crouch and stroke the cat at (x, z) */
     cheer() { return walker.act('Cheer'); },
+    /** Day 9: lob a treat toward (x, z); `tossing` while the throw lasts; your right hand (world) for the treat in it */
+    toss(x, z) { return walker.toss(x, z); },
+    get tossing() { return walker.tossing(); },
+    get tossAt() { return walker.tossAt ?? -10; },
+    handWorld(out = new THREE.Vector3()) {
+      const h = arm[2];
+      if (!h) return out.set(walker.x, 3.6, walker.z);
+      root.updateMatrixWorld(true);
+      return h.localToWorld(out.set(0, 0.011, 0));          // (the palm, where the treat sits: art/day09/player_toss_info.json)
+    },
     petAt(x, z) { return walker.act('Pet', x, z); },
     faceTo(x, z) { walker.faceTo(x, z); },
     advance(dt) {

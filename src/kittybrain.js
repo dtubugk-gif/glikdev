@@ -12,6 +12,8 @@
 //   play()       a ball of yarn lands near her: she chases it, pounces, bats it away - three rounds
 //                (even at dinner: she leaves the bowl to play, then goes back to finish it)
 //   meow(), walkTo(x, z), nap()   used by the scripted recordings
+//   treat(x, z, at)  Day 9: a treat you tossed lands there at time `at`: she watches it come, pounces on it (or
+//                steps over, when it is close) and crunches it up ('snack-eaten'); canSnack() says if she can now
 // Everything she does is also reported as events (drain()): sounds, effects and the UI follow them.
 //
 // Day 3: give her a mind (createBrain({ mind: createMind() }), see kittymind.js) and she decides for herself:
@@ -43,6 +45,8 @@ export const KITTY = {
     Eat: 1.6, Groom: 3, Stretch: 2.2, Sleep: 4, Pounce: 1.3, Bat: 0.7 },
 };
 export const EAT = { seconds: 5.4, bite: 1.6 / 3 };      // three bites per Eat loop
+/** Day 9: a treat is one Eat loop: three crunches; she leaps from at most `leap` m off (her pounce, stretched) */
+export const SNACK = { seconds: 1.6, bites: [0.3, 0.8, 1.3], leap: 6.6, wait: 0.55 };
 export const YARN = { scale: 1.6, radius: 0.034 * KITTY_SCALE * 1.6, decel: 5.5,   // a big, toy-sized ball
   hold: 3.6,          // how high it hangs while you carry it
   gravity: 30,        // thrown: it falls this fast (m/s²)
@@ -108,6 +112,8 @@ export function createBrain(o = {}) {
     happy: o.happy ?? 0.6,            // 0 .. 1
     energy: o.energy ?? 1,            // play tires her out; a nap fills it back up
     bowl: null,                       // {x, z, t, left, bites, eatenAt}
+    snack: null,                      // Day 9: a treat you tossed her {x, z, at (lands), pounce, bites, eatenAt}
+    pounceLen: null,                  // Day 9: a pounce onto a treat is as long as it needs to be
     eatStart: 0,                      // when she started on the bowl (bites are counted from here)
     yarn: null,                       // {x, y, z, vx, vz, spin, ax, az, rounds, flying}
     batted: false,
@@ -337,7 +343,7 @@ export function createBrain(o = {}) {
     emit('pet');
     cheer(0.06);
     if (lying()) { b.target = null; b.goal = null; wake('purr'); return; }
-    if (['eat', 'pounce', 'bat'].includes(b.mode)) { b.after = b.after || 'purr'; return; }   // she finishes that first
+    if (['eat', 'pounce', 'bat', 'nibble'].includes(b.mode)) { b.after = b.after || 'purr'; return; }   // she finishes that first
     b.target = null;
     b.goal = null;
     if (b.mode === 'purr') { b.purrUntil = b.t + 3.6; return; }
@@ -389,6 +395,53 @@ export function createBrain(o = {}) {
     goEat();
     return true;
   };
+
+  // ---------------------------------------------------------------- Day 9: a treat you tossed her
+  /** can she have a treat just now? (awake, and not in the middle of a leap, a swat, her dinner or another treat) */
+  b.canSnack = () => !lying() && !(b.snack && b.snack.eatenAt == null) && !['pounce', 'bat', 'eat', 'nibble'].includes(b.mode)
+    && !(b.yarn?.held && !b.yarn.hang);
+  /**
+   * A treat is on its way: it lands at (x, z) at time `at`. She is never asked (cats always want treats); she drops
+   * whatever game was on and goes for it. opt.pounce: it is far enough for a leap.
+   */
+  b.treat = (x, z, at = b.t, opt = {}) => {
+    if (!b.canSnack()) return false;
+    const p = inside({ x, z });
+    b.snack = { x: p.x, z: p.z, at, pounce: !!opt.pounce, bites: 0, eatenAt: null, t: b.t };
+    if (b.yarn?.wand) b.reel(); else if (b.yarn) b.yarn.rounds = 3;   // a treat beats a game
+    if (b.mode === 'purr') emit('purr-end');
+    b.solo = false;
+    dropAsk();
+    emit('chirp');
+    emit('snack', { x: p.x, z: p.z, at });
+    b.after = null;
+    goSnack();
+    return true;
+  };
+  /** to the treat: near enough, she turns to it where she is (and leaps, if it is a way off); else over to it */
+  function goSnack() {
+    const s = b.snack, dx = b.x - s.x, dz = b.z - s.z, d = Math.hypot(dx, dz) || 1;
+    const leap = s.pounce && d > KITTY.mouth + 2.2;
+    if ((leap && d - KITTY.mouth <= SNACK.leap) || (!leap && d < KITTY.mouth + 1.0)) {
+      // a leap from right here, just as long as it needs to be; or it is right in front of her: she only turns to it
+      b.target = null; b.goal = null;
+      b.pounceLen = leap ? clamp(d - KITTY.mouth, 2.2, SNACK.leap) : null;
+      b.face = { x: s.x, z: s.z, then: leap ? 'snackpounce' : 'snack' };
+      if (lying()) { b.after = null; enter('stretch', KITTY.clips.Stretch); emit('wake'); return; }
+      if (sitting()) { enter('standup', KITTY.clips.Sit / 1.25); return; }
+      if (b.mode === 'stretch') return;
+      enter('face');
+      return;
+    }
+    const off = leap ? KITTY.pounce + KITTY.mouth : KITTY.mouth;
+    go({ x: s.x + (dx / d) * off, z: s.z + (dz / d) * off }, 'snack', true);
+  }
+  /** the crunching: one Eat loop, three bites */
+  function startNibble() {
+    b.target = null; b.goal = null; b.speed = 0;
+    enter('nibble', SNACK.seconds);
+    emit('snack-start');
+  }
 
   /** Off to the bowl, to stand with her mouth over it. */
   function goEat() {
@@ -654,6 +707,11 @@ export function createBrain(o = {}) {
       return;
     }
     if (g === 'eat' && b.bowl) { b.face = { x: b.bowl.x, z: b.bowl.z, then: 'eat' }; enter('face'); return; }
+    if (g === 'snack' && b.snack) {                        // Day 9: the treat is right there (or a leap away)
+      const s = b.snack;
+      b.pounceLen = s.pounce ? clamp(Math.hypot(s.x - b.x, s.z - b.z) - KITTY.mouth, 2.2, SNACK.leap) : null;
+      b.face = { x: s.x, z: s.z, then: s.pounce ? 'snackpounce' : 'snack' }; enter('face'); return;
+    }
     if (g === 'yarn' && b.yarn) { b.face = { x: b.yarn.x, z: b.yarn.z, then: 'pounce' }; enter('face'); return; }
     if (b.after) { enter('sitdown', KITTY.clips.Sit); return; }
     if (rand() < 0.45) enter('sitdown', KITTY.clips.Sit);
@@ -833,6 +891,9 @@ export function createBrain(o = {}) {
       emit('mew', { hungry: true });
       if (b.mode === 'sit') enter('meow', KITTY.clips.Meow);
     }
+    // Day 9: a treat is lying there and she was called away from it: back to it, once she is free
+    if (b.snack && b.snack.eatenAt == null && b.t > b.snack.at + 0.4 && (b.mode === 'sit' || b.mode === 'idle') && !b.goal && !b.face) { b.after = null; goSnack(); }
+    if (b.snack && b.snack.eatenAt != null && b.t - b.snack.eatenAt > 0.6) b.snack = null;
     if (!mind) return;
     mind.step(dt, sense());
     // her feelings: say so when they change; cross = nose away; furious = she stalks off
@@ -900,7 +961,7 @@ export function createBrain(o = {}) {
         if (b.timer <= 0) settle();
         break;
       case 'standup':
-        if (b.timer <= 0 && !setOff()) enter('idle', 2 + rand() * 2);
+        if (b.timer <= 0 && !setOff()) { if (b.face?.then?.startsWith('snack')) enter('face'); else enter('idle', 2 + rand() * 2); }
         break;
       case 'liedown':
         if (b.timer <= 0) { enter('sleep', 14 + rand() * 10); emit('asleep'); if (mind) mind.napAt(b.x, b.z); }
@@ -917,7 +978,8 @@ export function createBrain(o = {}) {
         break;
       case 'stretch':
         if (b.timer <= 0 && !setOff()) {
-          if (b.after) enter('sitdown', KITTY.clips.Sit);
+          if (b.face?.then?.startsWith('snack')) enter('face');   // (Day 9: up, and round to the treat)
+          else if (b.after) enter('sitdown', KITTY.clips.Sit);
           else enter('idle', 1.5 + rand() * 2);
         }
         break;
@@ -945,7 +1007,7 @@ export function createBrain(o = {}) {
         if (b.mode === 'trot' && left > KITTY.runFrom) { enter('run'); emit('jingle'); }
         else if (b.mode === 'run' && left < KITTY.runTo) enter('trot');
         const fast = b.mode !== 'walk';
-        const exact = b.goal === 'eat' || b.goal === 'yarn' || b.goal === 'bed' || b.goal === 'bedin' || b.goal === 'bedside';
+        const exact = b.goal === 'eat' || b.goal === 'yarn' || b.goal === 'bed' || b.goal === 'bedin' || b.goal === 'bedside' || b.goal === 'snack';
         const top = b.mode === 'run' ? KITTY.runSpeed : fast ? KITTY.trotSpeed : KITTY.walkSpeed;
         const dist = steer(dt, top, b.mode === 'run' ? 2.6 : fast ? 3.2 : 2.0);
         if (dist < (exact ? 0.5 : fast ? 4.5 : 3.0) || b.stuck > 2) { b.stuck = 0; arrive(); }
@@ -957,6 +1019,15 @@ export function createBrain(o = {}) {
         if ((f.then === 'pounce' || f.then === 'swipe') && b.yarn) { f.x = b.yarn.x; f.z = b.yarn.z; }
         if (turnTo(f.x, f.z, dt) < 0.1) {
           b.face = null;
+          if ((f.then === 'snack' || f.then === 'snackpounce') && b.snack) {
+            // (she waits for it to land: a leap goes just before it touches down, so she lands right on it)
+            const wait = f.then === 'snack' ? b.snack.at + 0.1 : b.snack.at - SNACK.wait;
+            if (b.t < wait) { b.face = f; b.snackWait = true; break; }
+            b.snackWait = false;
+            if (f.then === 'snack') startNibble();
+            else { b.snackPounce = true; enter('pounce', KITTY.clips.Pounce); emit('wiggle'); }
+            break;
+          }
           if (f.then === 'eat' && b.bowl) {
             enter('eat', EAT.seconds * Math.max(1, b.bowl.left) / 3);   // as long as the food left lasts
             b.eatStart = b.t; b.bowl.bites = 0; emit('eat');
@@ -990,10 +1061,15 @@ export function createBrain(o = {}) {
         const j0 = 0.55 * KITTY.clips.Pounce, j1 = 0.86 * KITTY.clips.Pounce;
         if (u >= j0 && u - dt < j0) emit('leap');
         if (u > j0 && u < j1) {
-          const v = KITTY.pounce / (j1 - j0);
+          const v = (b.snackPounce && b.pounceLen != null ? b.pounceLen : KITTY.pounce) / (j1 - j0);
           b.x += Math.sin(b.heading) * v * dt; b.z += Math.cos(b.heading) * v * dt;
         }
         if (u >= j1 && u - dt < j1) emit('land');
+        if (b.timer <= 0 && b.snackPounce) {               // Day 9: she landed on the treat
+          b.snackPounce = false; b.pounceLen = null;
+          if (b.snack && b.snack.eatenAt == null) startNibble(); else enter('idle', 1.5);
+          break;
+        }
         if (b.timer <= 0) {
           const y = b.yarn;
           const [fx, fz] = fwd();
@@ -1030,6 +1106,23 @@ export function createBrain(o = {}) {
         }
         break;
       }
+      case 'nibble': {                                     // Day 9: crunching up a treat
+        b.speed = 0;
+        const s = b.snack;
+        const e = SNACK.seconds - b.timer;
+        if (s) while (s.bites < SNACK.bites.length && e >= SNACK.bites[s.bites]) { s.bites++; emit('bite', { snack: true, n: s.bites }); }
+        if (b.timer <= 0) {
+          if (s) { s.bites = SNACK.bites.length; s.eatenAt = b.t; }
+          b.hunger = clamp(b.hunger - 0.12, 0, 1); cheer(0.18);
+          b.energy = clamp(b.energy + 0.04, 0, 1);
+          b.ateAt = b.t;
+          if (mind) { mind.outcome('treat'); b.stormed = false; b.snub = 0; }
+          emit('snack-eaten'); emit('trill');
+          b.after = b.after === 'purr' ? 'purr' : 'groom';  // she licks her lips and washes her face
+          enter('sitdown', KITTY.clips.Sit);
+        }
+        break;
+      }
       case 'purr':
         if (b.t >= b.purrUntil) { emit('purr-end'); if (mind) mind.outcome('purred'); enter('sit', 4 + rand() * 3); }
         break;
@@ -1047,7 +1140,7 @@ export function createBrain(o = {}) {
       case 'walk': return { name: 'Walk', rate: clamp(b.speed / KITTY.walkSpeed, 0.35, 1.4) };
       case 'trot': return { name: 'Trot', rate: clamp(b.speed / KITTY.trotSpeed, 0.45, 1.3) };
       case 'run': return { name: 'Run', rate: clamp(b.speed / KITTY.runSpeed, 0.6, 1.25), fade: 0.3 };
-      case 'face': return { name: 'Walk', rate: 0.55 };
+      case 'face': return b.snackWait ? { name: 'Idle', rate: 1, fade: 0.2 } : { name: 'Walk', rate: 0.55 };   // (Day 9: watching a treat come)
       case 'sitdown': return { name: 'Sit', rate: 1, once: true };
       case 'standup': return { name: 'Sit', rate: -1.25, once: true };
       case 'sit': return { name: 'SitIdle', rate: 1 };
@@ -1055,6 +1148,7 @@ export function createBrain(o = {}) {
       case 'meow': return { name: 'Meow', rate: 1, once: true };
       case 'groom': return { name: 'Groom', rate: 1, fade: 0.45 };
       case 'eat': return { name: 'Eat', rate: 1, fade: 0.35 };
+      case 'nibble': return { name: 'Eat', rate: 1, fade: 0.25 };
       case 'liedown':
       case 'sleep': return { name: 'Sleep', rate: 1, fade: 1.3 };
       case 'stretch': return { name: 'Stretch', rate: 1, once: true, fade: 0.6 };

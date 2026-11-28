@@ -406,7 +406,7 @@ export async function createKitty(o) {
   }
 
   function onEvent(e) {
-    if (e.type === 'pet' || e.type === 'eaten') addHearts(e.t);
+    if (e.type === 'pet' || e.type === 'eaten' || e.type === 'snack-eaten') addHearts(e.t);   // (Day 9: a treat too)
     if (e.type === 'swat' && e.round >= 3) addHearts(e.t, 2);
     if (e.type === 'call') callLog = { t: e.t, x: e.x, z: e.z, end: Infinity };
     if (e.type === 'arrive' && callLog && callLog.end === Infinity) callLog.end = e.t + 0.6;
@@ -479,6 +479,8 @@ export async function createKitty(o) {
     const chasing = y && ((y.held && !y.hang) || dangling || y.air || brain.goal === 'yarn' || ['pounce', 'bat'].includes(brain.mode) || brain.face?.then === 'pounce');
     if (chasing) return tgt.set(y.x, y.y, y.z);
     if (bw && bw.eatenAt == null && (brain.goal === 'eat' || brain.face?.then === 'eat')) return tgt.set(bw.x, 0.6, bw.z);
+    const sn = brain.snack;                                          // Day 9: the treat coming her way
+    if (sn && sn.eatenAt == null && (brain.goal === 'snack' || brain.face?.then?.startsWith('snack'))) return tgt.set(sn.x, 0.4, sn.z);
     if (['walk', 'trot', 'run'].includes(brain.mode)) return null;   // on the move: eyes ahead
     const pal = brain.palLook;                                       // Day 6: her friend is right there
     if (pal && pal.until > brain.t) return tgt.set(pal.x, pal.y, pal.z);

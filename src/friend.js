@@ -146,7 +146,7 @@ export async function createFriend(o) {
     for (const m of marks) if (a <= b ? (m > a && m <= b) : (m > a || m <= b)) emitOut({ t: brain.t, type: 'step', who: 'friend', strong: name !== 'Walk' });
   }
   function onEvent(e) {
-    if (e.type === 'pet' || e.type === 'friend-hello') addHearts(e.t, e.type === 'friend-hello' ? 4 : 3);
+    if (e.type === 'pet' || e.type === 'friend-hello' || e.type === 'snack-eaten') addHearts(e.t, e.type === 'friend-hello' ? 4 : 3);   // (Day 9: a treat too)
     if (e.type === 'nuzzle') addHearts(e.t + 0.9, 2);
     if (e.type === 'boop') addHearts(e.t + 0.5, 1);
     if (e.type === 'land') puff(e.t + (e.delay || 0), 4, 0.9);

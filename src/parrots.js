@@ -56,6 +56,19 @@ export function planVisit({ t, grip, face, from = 2.4, to = -0.6, seed = 'pineap
   return { id, t, seed, face, G, S, C1, C2, L0, E, O1, O2, giveAt: null, done: false };
 }
 
+/**
+ * Day 9 (idea by @elenaabrosimova1968: "Treats for parrot and cats"): a seed cookie tossed to it while it waits.
+ * It lets go of its packet at once (to free its beak), catches the cookie at `catchAt`, gobbles it in three bites,
+ * then drops a second packet as thanks (`bonus`: its fruit), and only then hops off.
+ */
+export const TREAT_EAT = { first: 0.2, bites: [0.25, 0.6, 0.95], eat: 1.15, thanks: 0.5 };
+/** The times of a treat visit, from the toss (t) and the catch (catchAt). */
+export function treatTimes(t, catchAt) {
+  const eatFrom = Math.max(catchAt, t + INFO.clips.Drop - 0.12);   // (its drop clip plays out first: no jump in the pose)
+  const bonusAt = eatFrom + TREAT_EAT.eat + TREAT_EAT.thanks;
+  return { at: t, catchAt, eatFrom, bonusAt };
+}
+
 /** When it is on the perch, ready to hand the seed over. */
 export const perchedAt = (v) => v.t + FLIGHT.inFor + INFO.clips.Land;
 /** When it lets go of the packet (null: it has not been asked yet). */
@@ -63,7 +76,7 @@ export const releaseAt = (v) => (v.giveAt == null ? null : v.giveAt + INFO.dropR
 /** When it takes off again, and when it is gone. */
 export function leaveTimes(v) {
   if (v.giveAt == null) return null;
-  const hop = v.giveAt + INFO.clips.Drop + FLIGHT.afterDrop;
+  const hop = (v.treat ? v.treat.bonusAt : v.giveAt) + INFO.clips.Drop + FLIGHT.afterDrop;   // (Day 9: after its thank-you)
   const off = hop + INFO.clips.Hop + FLIGHT.afterHop;
   return { hop, off, gone: off + INFO.clips.TakeOff + FLIGHT.outFor };
 }
@@ -130,6 +143,14 @@ export function parrotPose(v, t) {
     if (v.giveAt == null || t < v.giveAt) {
       const s = p - FLIGHT.squawkFirst;
       if (s >= 0) shot('Squawk', perchedAt(v) + FLIGHT.squawkFirst + Math.floor(s / FLIGHT.squawkEvery) * FLIGHT.squawkEvery);
+    } else if (v.treat) {
+      // Day 9: drop the packet, catch the cookie, gobble it (the squawk clip is its chomping), drop the bonus, hop off
+      const tr = v.treat;
+      if (t < tr.eatFrom && shot('Drop', v.giveAt)) phase = 'drop';
+      else if (t >= tr.eatFrom && t < tr.bonusAt && shot('Squawk', tr.eatFrom)) phase = 'eat';
+      else if (t >= tr.eatFrom && t < tr.bonusAt) phase = 'eat';
+      else if (shot('Drop', tr.bonusAt)) phase = 'drop';
+      else if (lv && shot('Hop', lv.hop)) phase = 'hop';
     } else if (shot('Drop', v.giveAt)) phase = 'drop';
     else if (lv && shot('Hop', lv.hop)) phase = 'hop';
   } else if (t < lv.off + C.TakeOff) {
@@ -151,7 +172,17 @@ export function parrotPose(v, t) {
     phase = 'out';
   } else return null;
   const flapping = clips.some(([n, , w]) => (n === 'Fly' || n === 'TakeOff') && w > 0.5);
-  return { pos, heading, bank, pitch, clips, phase, beak, flapping };
+  // Day 9: which packet is in its beak (its own, then the bonus as it comes to drop it), and the cookie while it eats
+  let beakSeed = beak ? v.seed : null, cookie = null;
+  if (v.treat) {
+    const tr = v.treat;
+    if (t >= tr.bonusAt - 0.3 && t < tr.bonusAt + INFO.dropRelease) beakSeed = tr.bonus;
+    if (t >= tr.catchAt && t < tr.eatFrom + TREAT_EAT.eat) {
+      const e = t - tr.eatFrom;
+      cookie = { bites: TREAT_EAT.bites.filter((b) => e >= b).length };
+    }
+  }
+  return { pos, heading, bank, pitch, clips, phase, beak: !!beakSeed, beakSeed, cookie, flapping };
 }
 
 /** The seed packet once it has left the beak: it falls, bounces and lies there (until it is picked up). */
@@ -247,6 +278,7 @@ export async function createParrots(o) {
   const groundModels = Object.fromEntries(Object.keys(o.packets).map((id) => [id, Array.from({ length: 3 }, () => packetModel(id))]));
 
   let visit = null, visits = 0, events = [];
+  let cookie = null, cookieScale = 1;                          // Day 9: the seed cookie, in its beak while it eats
   const sock = new THREE.Vector3(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), m4 = new THREE.Matrix4(), tmp = new THREE.Vector3();
   const box = new THREE.Box3(), hitP = new THREE.Vector3();
   const pickBox = new THREE.Box3(new THREE.Vector3(-2.6, -0.5, -2.6), new THREE.Vector3(2.6, 3.6, 2.6));
@@ -270,18 +302,30 @@ export async function createParrots(o) {
     return out.set(bird.position.x + Math.sin(bird.rotation.y) * 1.6, bird.position.y + 1.4, bird.position.z + Math.cos(bird.rotation.y) * 1.6);
   }
   /** puts a packet model so its hold point sits at the socket (hanging from the beak) */
-  function hang(m) {
+  function hang(m, grow = 1) {
+    const k = S * PACKET.inBeak * grow;
     if (socket) {
       socket.updateWorldMatrix(true, false);
       m4.copy(socket.matrixWorld);
       m4.decompose(tmp, q, sock);
       m.quaternion.copy(q);
-      m.scale.setScalar(S * PACKET.inBeak);
-      m.position.copy(tmp).sub(m.userData.hold.clone().multiplyScalar(S * PACKET.inBeak).applyQuaternion(q));
+      m.scale.setScalar(k);
+      m.position.copy(tmp).sub(m.userData.hold.clone().multiplyScalar(k).applyQuaternion(q));
     } else {
       socketWorld(m.position);
-      m.scale.setScalar(S * PACKET.inBeak);
+      m.scale.setScalar(k);
     }
+  }
+
+  /** the cookie held by its edge in the beak: it hangs from the socket; each bite takes a third of it */
+  function hangCookie(bites) {
+    socketWorld(tmp);
+    if (socket) { socket.updateWorldMatrix(true, false); socket.matrixWorld.decompose(sock, q, hitP); cookie.quaternion.copy(q); }
+    else cookie.quaternion.identity();
+    const k = [1, 0.74, 0.5, 0.26][Math.min(3, bites)];
+    cookie.scale.setScalar(S * cookieScale * k);
+    const r = (cookie.userData.radius ?? 0.015) * S * cookieScale * k;
+    cookie.position.copy(tmp).add(sock.set(0, -r * 0.75, r * 0.2).applyQuaternion(cookie.quaternion));
   }
 
   return {
@@ -308,6 +352,26 @@ export async function createParrots(o) {
       events.push({ type: 'parrot-drop', t, seed: visit.seed });
       return true;
     },
+    /**
+     * Day 9: a seed cookie is on its way to it (tossed at t, in its beak at catchAt): it lets go of its packet now,
+     * eats the cookie and drops a bonus packet of `bonus`. False when it is not sitting there waiting.
+     */
+    treat(t, catchAt, bonus) {
+      if (!visit || visit.giveAt != null || t < perchedAt(visit)) return false;
+      visit.giveAt = t;
+      visit.treat = { ...treatTimes(t, catchAt), bonus };
+      events.push({ type: 'parrot-drop', t, seed: visit.seed });
+      return true;
+    },
+    /** where its beak (the seed socket) will be at time t, as it is now set to move (world) */
+    beakAt(t, out = new THREE.Vector3()) {
+      const p = visit ? parrotPose(visit, t) : null;
+      if (!p) return out.set(grip.x, grip.y + 1.4, grip.z);
+      poseBird(p);
+      return socketWorld(out);
+    },
+    /** the cookie model it eats (treats.glb SeedTreat): drawn in its beak while it eats */
+    setCookie(obj, scale = 1) { cookie = obj; cookieScale = scale; cookie.visible = false; o.scene.add(cookie); },
     /** does this ray hit the bird (when it is on the perch) or a packet on the ground? */
     pick(ray) {
       if (visit && bird.visible && visit.giveAt == null) {
@@ -338,13 +402,14 @@ export async function createParrots(o) {
       for (const g of ground) if (g.picked == null) list.push([g.to.x, 0.4, g.to.z]);
       return list;
     },
-    reset() { visit = null; visits = 0; ground.length = 0; events = []; },
+    reset() { visit = null; visits = 0; ground.length = 0; events = []; if (cookie) cookie.visible = false; },
     busy: () => !!visit || ground.some((g) => g.picked == null),
     /** every frame: draws it all; returns what happened since the last call */
     update(t) {
       const out = events; events = [];
       // the visit
       for (const m of Object.values(inBeak)) m.visible = false;
+      if (cookie) cookie.visible = false;
       const p = visit ? parrotPose(visit, t) : null;
       if (visit && !p && t > visit.t) { out.push({ type: 'parrot-gone', t }); visit = null; }
       bird.visible = !!p;
@@ -359,7 +424,34 @@ export async function createParrots(o) {
         // a wing beat each time the flapping clip comes round (and one big one as it takes off and lands)
         if (visit.last.fly != null && (was?.fly == null || visit.last.fly < was.fly)) out.push({ type: 'flap', t, x: p.pos[0], y: p.pos[1], z: p.pos[2] });
         if (was && was.phase !== p.phase) out.push({ type: `parrot-${p.phase}`, t });
-        if (p.beak && inBeak[visit.seed]) { const m = inBeak[visit.seed]; m.visible = true; hang(m); }
+        if (p.beakSeed && inBeak[p.beakSeed]) {
+          const m = inBeak[p.beakSeed]; m.visible = true;
+          // (Day 9: the thank-you packet grows in its beak, with a sparkle)
+          const g = visit.treat && t >= visit.treat.bonusAt - 0.3 ? smooth((t - (visit.treat.bonusAt - 0.3)) / 0.25) : 1;
+          hang(m, Math.max(0.02, g));
+        }
+        // Day 9: the cookie in its beak, smaller with each bite; a crunch for each, and the thank-you packet
+        if (cookie) {
+          cookie.visible = !!p.cookie;
+          if (p.cookie) hangCookie(p.cookie.bites);
+        }
+        const tr = visit.treat;
+        if (tr) {
+          const lastT = visit.lastT ?? -Infinity;
+          if (lastT < tr.catchAt && t >= tr.catchAt) out.push({ type: 'parrot-catch', t: tr.catchAt });
+          if (lastT < tr.bonusAt - 0.3 && t >= tr.bonusAt - 0.3) out.push({ type: 'parrot-thanks', t: tr.bonusAt - 0.3 });
+          for (const b of TREAT_EAT.bites) { const at = tr.eatFrom + b; if (lastT < at && t >= at) out.push({ type: 'parrot-chomp', t: at }); }
+          const at = tr.eatFrom + TREAT_EAT.eat;
+          if (lastT < at && t >= at) out.push({ type: 'parrot-ate', t: at });
+          const rel2 = tr.bonusAt + INFO.dropRelease;
+          if (t >= rel2 && !tr.released) {
+            tr.released = true;
+            const from = socketWorld(new THREE.Vector3());
+            ground.push({ seed: tr.bonus, from: { x: from.x, y: from.y, z: from.z }, to: { ...dropSpot, x: dropSpot.x + (ground.length % 3 - 1) * 2.2 }, at: rel2, picked: null, bonus: true });
+            out.push({ type: 'packet-drop', t: rel2, bonus: true });
+          }
+        }
+        visit.lastT = t;
         // the moment it lets go: the packet starts its fall from the beak
         const rel = releaseAt(visit);
         if (rel != null && t >= rel && !visit.released) {

@@ -7,7 +7,8 @@ export const DEMOS = ['orbit', 'reveal', 'kitty', 'kittycall', 'kittypet', 'kitt
   'kittytoken', 'kittydress', 'shopwalk', 'kittytoy', 'kittywake', 'kittyfish', 'fishwalk', 'fishshow', 'fishdangle',
   'atombox', 'atomhit', 'atomshow', 'friendmeet', 'friendcuddle', 'friendplay', 'friendfeed', 'friendnap', 'friendtricks',
   'parrotseed', 'gardenplant', 'gardenmutate', 'gardenpick', 'gardenshow', 'gardenposter',
-  'homebed', 'homewalk', 'homebasket', 'homeposter'];
+  'homebed', 'homewalk', 'homebasket', 'homeposter',
+  'treatkitty', 'treatpounce', 'treatboth', 'parrottreat', 'treatposter'];
 
 // Day 7: the garden (gardenlogic.js places it), its plots, the parrots' perch, and the ways out of their fronts
 const GF = [Math.sin(GARDEN_AT.rot), Math.cos(GARDEN_AT.rot)];            // out of the bed's front
@@ -42,6 +43,13 @@ const BY_BED = { start: { ...homeFrame(-5.5, 1.5), heading: BED_OUT + 0.55 } };
 const H = (lx, lz) => { const q = homeFrame(lx, lz); return [q.x, q.z]; };
 const HP = (lx, ly, lz) => { const q = homeFrame(lx, lz); return [q.x, ly, q.z]; };
 const OUT = HOME.rot;                                    // heading out of the door
+
+// Day 9: the treat scenes. TK: the kitty, TP: you, both on the open plate in front of the start view; TF: Mochi
+const TK = [10, 4], TP = [-8, 10], TF = [17.5, 9.5];
+const TKD = Math.hypot(TK[0] - TP[0], TK[1] - TP[1]);
+const TREAT_FAR = 0.193 * 14 + 4.8 + 0.4;                // (treatlogic.js catSpot: her mouth + a pounce + a little)
+const TPB = [-3.5, 15];                                  // (treatboth: you, in front of the two cats)
+const TKB = [5.5, 3.2], TFB = [14.5, 6.6];
 
 // Day 5: where the filmed atom bomb lands and leaves its box, the way the box's front faces (F: toward the camera
 // and the sun) and its right-hand side (S)
@@ -330,6 +338,47 @@ export const KITTY_DEMOS = {
     friend: { start: { ...xz(H(4.5, 16.5)), heading: OUT - 0.2, mode: 'sit', timer: 60 }, script: [] },
     homeFocus: 'kitty',
   },
+  // Day 9 (idea by @elenaabrosimova1968: "Treats for parrot and cats"): you lob a fish biscuit; she watches it come,
+  // pounces right onto it and crunches it up: hearts, and a coin
+  treatkitty: {
+    start: () => ({ x: TK[0], z: TK[1], heading: facing(TK, TP), mode: 'idle', timer: 60 }),
+    script: [{ t: 0.5, type: 'treat', to: 'kitty' }],
+    viewer: () => [6, 30],
+    player: { start: { x: TP[0], z: TP[1], heading: facing(TP, TK) }, script: [] },
+    treats: true, wallet: { treats: 6 },
+  },
+  // Day 9: the same throw, filmed from in front of her: she lands right on it
+  treatpounce: { ...{ start: () => ({ x: TK[0], z: TK[1], heading: facing(TK, TP), mode: 'idle', timer: 60 }),
+    script: [{ t: 0.5, type: 'treat', to: 'kitty' }], viewer: () => [6, 30],
+    player: { start: { x: TP[0], z: TP[1], heading: facing(TP, TK) }, script: [] }, treats: true, wallet: { treats: 6 } } },
+  // Day 9: one for each: a biscuit for her, then one for Mochi, and they crunch away side by side
+  treatboth: {
+    start: () => ({ x: TKB[0], z: TKB[1], heading: facing(TKB, TPB), mode: 'idle', timer: 60 }),
+    script: [{ t: 0.4, type: 'treat', to: 'kitty' }, { t: 1.75, type: 'treat', to: 'friend' }],
+    viewer: () => [2, 40],
+    player: { start: { x: TPB[0], z: TPB[1], heading: facing(TPB, [10, 5]) }, script: [] },
+    friend: { start: { x: TFB[0], z: TFB[1], heading: facing(TFB, TPB), mode: 'idle', timer: 60 }, script: [] },
+    treats: true, wallet: { treats: 6 },
+  },
+  // Day 9: the parrot waits on its perch with a seed; you toss it a seed cookie: it lets go of its packet to catch
+  // the cookie, gobbles it, and drops a second packet as thanks
+  parrottreat: {
+    start: () => { const [x, z] = byPerch(13, -12); return { x, z, heading: facing([x, z], byPerch(2, 0)), mode: 'sit', timer: 60 }; },
+    script: [{ t: 0, type: 'parrot', seed: 'pineapple', early: 7.6 }, { t: 0.7, type: 'treat', to: 'parrot' }],
+    viewer: () => byPerch(20, 3),
+    player: { start: (() => { const [x, z] = byPerch(8.5, -6.5); return { x, z, heading: facing([x, z], byPerch(0, 0)) }; })(), script: [] },
+    garden: { plots: GROWN([{ fruit: 'pineapple' }, { fruit: 'dragonfruit', age: 30 }, null, { fruit: 'mangosteen', age: 22 }, null, null]), visits: 1 },
+    treats: true, wallet: { treats: 6 },
+  },
+  // Day 9: the poster: her leap onto the treat, Mochi crunching its own, you just after the throw
+  treatposter: {
+    start: (...a) => KITTY_DEMOS.treatboth.start(...a),
+    script: [{ t: 0.1, type: 'treat', to: 'friend' }, { t: 1.15, type: 'treat', to: 'kitty' }],
+    viewer: () => [2, 40],
+    player: { start: { x: TPB[0], z: TPB[1], heading: facing(TPB, [10, 5]) }, script: [] },
+    friend: { start: { x: TFB[0], z: TFB[1], heading: facing(TFB, TPB), mode: 'idle', timer: 60 }, script: [] },
+    treats: true, wallet: { treats: 6 },
+  },
   // she strolls across the plate; the camera tracks alongside
   kittywalk: {
     start: () => ({ x: -16, z: 2, heading: Math.PI / 2, mode: 'idle' }),
@@ -430,6 +479,43 @@ export function demoPose(name, t, home, kitty = null) {
     const pos = [GARDEN_AT.x + Math.sin(GARDEN_AT.rot + a) * d, lerp(9, 7, easeInOut(t / 6)), GARDEN_AT.z + Math.cos(GARDEN_AT.rot + a) * d];
     const [lx, lz] = byGarden(1.5, 3);
     return { position: pos, look: [lx, 3.6, lz], shift: 0 };
+  }
+  if (name === 'treatkitty' || name === 'treatpounce') {
+    const u = [(TK[0] - TP[0]) / TKD, (TK[1] - TP[1]) / TKD], n = [-u[1], u[0]];   // from you to her; across (the sun's side)
+    const S = [TK[0] - u[0] * TREAT_FAR, TK[1] - u[1] * TREAT_FAR];              // where the treat lands: a leap in front of her
+    if (name === 'treatkitty') {
+      // over your shoulder: you lob it, the lens follows it over, and pushes in as she leaps at it (and at us)
+      const k = easeInOut((t - 0.6) / 1.6), push = easeInOut(t / 5) * 4;
+      const c = [TP[0] - u[0] * (7.5 - push) + n[0] * 4.6, TP[1] - u[1] * (7.5 - push) + n[1] * 4.6];
+      const look = [lerp(TP[0] + u[0] * 5, S[0] + u[0] * 1.5, k), lerp(3.4, 2.0, k), lerp(TP[1] + u[1] * 5, S[1] + u[1] * 1.5, k)];
+      return { position: [c[0], lerp(6.0, 5.2, k), c[1]], look, shift: 0 };
+    }
+    // in front of her, three quarters on: the treat drops in, she lands on it, crunches, and washes
+    const k = easeInOut(t / 6);
+    const a = [-u[0] * 0.55 + n[0] * 0.84, -u[1] * 0.55 + n[1] * 0.84];
+    const d = lerp(15, 12.5, k);
+    return { position: [S[0] + a[0] * d, lerp(4.2, 3.6, k), S[1] + a[1] * d], look: [S[0] + u[0] * 2.2, 1.9, S[1] + u[1] * 2.2], shift: 0 };
+  }
+  if (name === 'treatposter') {
+    // still: close on the two cats from the front, you at the left, the treats on the floor between you
+    // (an upright screen: further back, so you and both cats fit across it, low under the title)
+    const tall = typeof innerWidth !== 'undefined' && innerWidth < innerHeight;
+    if (tall) return { position: [1.2, 6.4, 47.0], look: [4.2, 5.4, 8.5], shift: 0 };
+    return { position: [-1.6, 5.4, 27.0], look: [4.8, 2.6, 7.5], shift: 0 };
+  }
+  if (name === 'treatboth') {
+    // in front of the two cats and a little above, you at the left: the throws come across the picture
+    const k = easeInOut(t / 5);
+    const L = [lerp(6.2, 7.2, k), lerp(8.6, 7.6, k)];
+    return { position: [lerp(3.5, 4.6, k), lerp(8.2, 7.4, k), lerp(35, 32, k)], look: [L[0], 2.2, L[1]], shift: 0 };
+  }
+  if (name === 'parrottreat') {
+    // close in front of the perch, off to one side: the cookie comes up into the picture from the left, the bird
+    // catches it and gobbles it; then the lens tips down to its thank-you packet landing on the ground
+    const k = easeInOut(t / 6), drop = easeInOut((t - 3.7) / 1.3);
+    const [px, pz] = byPerch(lerp(12.5, 11, k), lerp(4.2, 3.4, k));
+    const top = byPerch(0.3, -0.8), low = byPerch(3.4, -0.6);
+    return { position: [px, lerp(4.6, 4.3, k) - drop * 1.4, pz], look: [lerp(top[0], low[0], drop), lerp(5.6, 1.6, drop), lerp(top[1], low[1], drop)], shift: 0 };
   }
   if (name === 'homebed') {
     // the dollhouse view: high in front of the open front, looking down into the room; a slow push in and across,

@@ -208,6 +208,7 @@ export function createMind(o = {}) {
     switch (kind) {
       case 'purred': like('pet', 0.025); m.bond = clamp(m.bond + 0.005); break;
       case 'ate': like('feed', 0.03); m.bond = clamp(m.bond + 0.007); break;
+      case 'treat': like('feed', 0.02); m.bond = clamp(m.bond + 0.012); break;   // Day 9: a treat from your hand
       case 'played': like('play', 0.03); m.bond = clamp(m.bond + 0.007); break;
       case 'came': like('call', 0.02); m.bond = clamp(m.bond + 0.003); break;
       case 'answered': m.bond = clamp(m.bond + 0.02); break;             // she asked, you did it
@@ -229,6 +230,7 @@ export function createMind(o = {}) {
       case 'rested': up('joy', 0.3); break;
       case 'purred': up('love', 0.45); up('joy', 0.15); up('anger', -0.2); up('sad', -0.3); break;
       case 'ate': up('joy', 0.4); up('anger', -0.5); up('sad', -0.2); break;               // dinner mends most things
+      case 'treat': up('joy', 0.45); up('love', 0.2); up('anger', -0.6); up('sad', -0.45); break;   // Day 9: and a treat mends the rest
       case 'played': up('joy', 0.5); up('sad', -0.3); break;
       case 'came': up('joy', 0.05); break;
       case 'answered': up('love', 0.5); up('sad', -0.5); break;

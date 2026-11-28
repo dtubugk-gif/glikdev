@@ -15,7 +15,7 @@
 // ?v= through its import map; data and model URLs below get the same stamp (deploy.mjs writes it).
 import { renderDayLog, renderHeadline, latestDay } from './daylog.js';
 import { DEMOS, demoPose, KITTY_DEMOS } from './demo.js';
-import { createWallet, rewardFor, penaltyFor, ITEMS, NEW_ITEM, itemById, SKINS, skinById, ATOM_BOX, ATOMIC_COIN } from './tokens.js';
+import { createWallet, rewardFor, penaltyFor, ITEMS, NEW_ITEM, itemById, SKINS, skinById, ATOM_BOX, ATOMIC_COIN, TREAT_JAR, MAX_TREATS as TREAT_MAX } from './tokens.js';
 import { createMind, sayWhy, describeMind } from './kittymind.js';
 import { emoteSVG } from './emotes.js';
 import { createPlots, FRUITS, fruitById, mutationById, PARROT, GARDEN, seedFor } from './gardenlogic.js';
@@ -288,6 +288,7 @@ async function start() {
     // (a fur skin that was never bought on this device is not hers: back to her own coat)
     cat: catOf(params.get('cat')) || (catOf(saved?.cat) && (!CATS[saved.cat].skin || createWallet(loadWallet()).ownsSkin(CATS[saved.cat].skin)) ? saved.cat : null) || 'ginger',
     mindHint: !!saved?.mindHint,                           // has been told once that she has a mind of her own
+    treatsBought: !!saved?.treatsBought,                   // Day 9: has bought a treat jar (its "New" badge goes)
   };
   const catOpts = (k) => ({ key: baseCat(k), skin: CATS[k].skin ? { url: stamped(`models/skins/${CATS[k].skin}.webp`), lid: CATS[k].lid } : null,
     headScale: CATS[k].head ?? 1, url: stamped(CATS[k].url), furUrl: CATS[k].fur ? stamped(CATS[k].fur) : null, furLayers: params.has('fur') ? Math.max(0, Math.min(16, Number(params.get('fur')) || 0)) : (CATS[k].shells ?? (coarse ? 6 : 10)) });
@@ -342,6 +343,7 @@ async function start() {
         if (wand?.fish?.visible) list.push(wand.fish.getWorldPosition(fishAt).toArray());
         if (atomBox && demo && demo.startsWith('atom')) list.push(...atomBox.subjects());
         if (demo && (demo.startsWith('garden') || demo.startsWith('parrot'))) { if (garden) list.push(...garden.subjects()); if (parrots) list.push(...parrots.subjects()); }
+        if (treats && demo && demo.startsWith('treat')) list.push(...treats.subjects(kitty.t));   // Day 9: the treat in the air
         if (blast?.dead(kitty.t)) return [blast.ghostAt(kitty.t)];     // you are a ghost: the lens is on it
       } catch { /* not made yet */ }
       return list;
@@ -524,6 +526,16 @@ async function start() {
       player?.cheer();
       flashHint(`${care.name} has a friend! Meet ${care.friendName} · ${coarse ? 'Tap' : 'Click'} it to pet it`, 8000);
     }
+    // Day 9: it crunched up a treat: a coin, and its hearts
+    if (e.type === 'snack-eaten') {
+      for (let k = 0; k < 3; k++) audio?.event({ type: 'heart', k, delay: 0.1 + k * 0.22 }, 0.8);
+      wallet.earn(1);
+      tokenFX?.spawn(e.t, friend.headPosition(friendHead), 1);
+      audio?.event({ type: 'token', n: 1 });
+      repaintShop();
+      if (live) saveWallet(wallet);
+    }
+    if (e.type === 'bite' && e.snack) { const b = friend.brain; fx?.dust(e.t, b.x + Math.sin(b.heading) * 2.3, b.z + Math.cos(b.heading) * 2.3, 0.25, 2); }
     // petting it: it purrs, and that is worth a friendship token now and then
     if (e.type === 'purr' && e.t - friendPaidAt > 12) {
       friendPaidAt = e.t;
@@ -635,6 +647,7 @@ async function start() {
         tokenFX?.reset();
         atomBox?.reset(); atomFX?.reset(); atomDue = []; nextDrop = null; dropped = 0; bonkAt = null;
         nap.on = false; nap.paidAt = -1e9; nap.both = null; nap.state = null;   // Day 8: bedtime starts over too
+        treats?.reset(); tossing = null; lastTossAt = -1e9; lastTreatTo = null;   // Day 9: and the treats
         fx?.reset();
         blast?.reset();
         wand?.event(e, null);
@@ -643,7 +656,9 @@ async function start() {
         return;
       }
       if ((e.type === 'thud' || e.type === 'swat') && toyOut()?.jingle) audio?.event({ type: 'jingle' });
-      if (e.type === 'pet' || e.type === 'eaten') for (let k = 0; k < 3; k++) audio?.event({ type: 'heart', k, delay: 0.1 + k * 0.22 });   // her hearts float up
+      if (e.type === 'pet' || e.type === 'eaten' || e.type === 'snack-eaten') for (let k = 0; k < 3; k++) audio?.event({ type: 'heart', k, delay: 0.1 + k * 0.22 });   // her hearts float up
+      if (e.type === 'bite' && e.snack) { const b = kitty.brain; fx?.dust(e.t, b.x + Math.sin(b.heading) * 2.9, b.z + Math.cos(b.heading) * 2.9, 0.3, 3); }   // Day 9: crumbs
+      if (e.type === 'snack-eaten' && live && !tellOnce('treatcat', `${care.name} loves it! Every treat a cat eats is a coin, and it mends a cross cat`, 6500)) { /* told already */ }
       if (e.type === 'land') { const b = kitty.brain; fx?.dust(e.t, b.x + Math.sin(b.heading) * 2.2, b.z + Math.cos(b.heading) * 2.2, 1.1, 7); audio?.event({ type: 'dust' }); }
       if (e.type === 'cast') { player?.cast(e.x, e.z); audio?.event({ type: 'toss', speed: e.speed }); }   // your arm flicks the rod
       if (e.type === 'dangle') audio?.event({ type: 'jingle' });
@@ -659,6 +674,7 @@ async function start() {
         if (i >= 0) openBox(i, e.t);
         return;
       }
+      if (e.type === 'script' && e.what.type === 'treat') { tossTreat(e.t, e.what.to || null); return; }   // Day 9 (filming)
       if (e.type === 'script' && e.what.type === 'wear') { // filming: straight onto her, no shopping
         const it = itemById(e.what.id);
         const slot = it ? it.slot : e.what.slot;
@@ -681,7 +697,7 @@ async function start() {
       if (e.pal) return;                                   // (her friend made her purr, not you: no token)
       const n = rewardFor(e, rewardState);
       if (n <= 0) return;
-      const first = wallet.earned === 0, could = wallet.canBuy(NEW_ITEM);
+      const first = wallet.earned === 0, could = wallet.canBuy(NEW_ITEM), couldJar = wallet.canBuyTreats();
       wallet.earn(n);
       tokenFX?.spawn(e.t, kitty.headPosition(tokenHead), n);
       fx?.sparkle(e.t, tokenHead.x, tokenHead.y + 0.6, tokenHead.z, 3 + n, 1.6);
@@ -691,6 +707,7 @@ async function start() {
         saveWallet(wallet);
         if (first) flashHint(coarse ? 'A coin! Tap the coins to dress her up' : 'A coin! Click the coins to dress her up', 7000);
         // the token that makes the day's new thing affordable: say so, once
+        else if (!couldJar && wallet.canBuyTreats() && !care.treatsBought && player) flashHint(`You can buy a treat jar now! ${coarse ? 'Tap' : 'Click'} the coin to go to the shop`, 8000);   // (Day 9's new thing)
         else if (!could && wallet.canBuy(NEW_ITEM) && player) flashHint(`You can buy the ${itemById(NEW_ITEM).name.toLowerCase()} now! ${coarse ? 'Tap' : 'Click'} the coin to go to the shop`, 8000);
       }
     });
@@ -1103,11 +1120,24 @@ async function start() {
         else if (e.type === 'flap') playAt({ type: 'flap' }, e.x, e.y, e.z);
         else if (e.type === 'parrot-in') tellOnce('parrot', 'A parrot is coming with a seed! It lands on the perch by the garden', 7000);
         else if (e.type === 'parrot-land') playAt({ type: 'flap', big: true }, P.x, 6, P.z);
-        else if (e.type === 'parrot-perch') tellOnce('perch', `The parrot is waiting by the garden. Walk over to it${coarse ? ' (or tap it)' : ''}`, 7000);
+        else if (e.type === 'parrot-perch') {
+          if (!(wallet.treats > 0 && tellOnce('parrottreat', `The parrot is waiting. Toss it a treat (${coarse ? 'the Treat button' : 'Treat, or T'}) and it gives you a bonus seed`, 8000)))
+            tellOnce('perch', `The parrot is waiting by the garden. Walk over to it${coarse ? ' (or tap it)' : ''}`, 7000);
+        }
         else if (e.type === 'parrot-off') playAt({ type: 'flap', big: true }, P.x, 6, P.z);
         else if (e.type === 'packet-drop') playAt({ type: 'seed-drop' }, P.x, 5, P.z);
         else if (e.type === 'packet-land') { playAt({ type: 'seed-land' }, e.x, 0.5, e.z); fx?.dust(e.t, e.x, e.z, 0.6, 4); }
         else if (e.type === 'parrot-gone') nextParrot = t + PARROT.every;
+        // Day 9: it catches the cookie, gobbles it, and says thank you with a second packet
+        else if (e.type === 'parrot-catch') { const b = parrots.beakAt(e.t, beakV); playAt({ type: 'bite' }, b.x, b.y, b.z); fx?.sparkle(e.t, b.x, b.y + 0.4, b.z, 5, 1.6); }
+        else if (e.type === 'parrot-chomp') playAt({ type: 'bite' }, P.x, 6, P.z);
+        else if (e.type === 'parrot-ate') { playAt({ type: 'squawk' }, P.x, 6, P.z); for (let k = 0; k < 3; k++) audio?.event({ type: 'heart', k, delay: 0.1 + k * 0.22 }, 0.8); }
+        else if (e.type === 'parrot-thanks') {
+          const b = parrots.beakAt(e.t, beakV);
+          fx?.sparkle(e.t, b.x, b.y + 0.2, b.z, 9, 2.6);
+          audio?.event({ type: 'sparkle' });
+          tellOnce('treatparrot', 'The parrot loved its seed cookie: a bonus seed packet! Walk over and pick them both up', 7000);
+        }
       }
     }
     // the seed counter: what has landed in the bag (packets still flying are not counted yet); it bumps as each lands
@@ -1262,6 +1292,103 @@ async function start() {
     house.zzz(t, player?.asleep ? headInBed() : null);
     if (duskEl) duskEl.classList.toggle('is-on', !!player?.inBed && nap.on);
   }
+
+  // ------------------------------------------------------------ treats (Day 9, idea by @elenaabrosimova1968)
+  // "Treats for parrot and cats". A treat jar from the shop holds 6. Tap Treat (or press T) and you lob one to
+  // whoever is near: a cat pounces on it and crunches it up (a coin, hearts, and a cross cat is mended); the parrot
+  // lets go of its seed packet to catch a seed cookie, gobbles it, and drops a second packet as thanks.
+  // treatlogic.js decides, treats.js draws, kittybrain / friendbrain / parrots.js do the eating.
+  let treatMod = null, treats = null, tossing = null, lastTreatTo = null, lastTossAt = -1e9;
+  const handAt = new THREE.Vector3(), beakV = new THREE.Vector3();
+  const treating = kitty && (live || kd?.treats) ? (async () => {
+    try {
+      treatMod = await import('./treatlogic.js');
+      const { createTreats } = await import('./treats.js');
+      treats = await createTreats({ scene: world.scene, url: stamped('models/treats.glb'), infoUrl: stamped('models/treats.json'), renderer });
+    } catch (err) { console.warn('Glikdev: the treats did not load', err); treats = null; }
+  })() : null;
+  // the parrot holds its cookie once both it and the treats are in
+  if (treating && live) Promise.all([treating, gardening]).then(() => { if (treats && parrots) parrots.setCookie(treats.cookie(), treats.look.beak / 14); });
+  if (!live) { await treating; if (treats && parrots) parrots.setCookie(treats.cookie(), treats.look.beak / 14); }
+  const CAT_MOUTH = { kitty: 0.193 * 14, friend: 0.15 * 14 };   // (kittybrain KITTY.mouth; friendbrain FRIEND.real.mouth x14)
+  const keepTreat = (x, z) => { let q = town ? town.outOfShop(x, z, 4) : { x, z }; if (gardenMod) q = gardenMod.outOfGarden(q.x, q.z, 3); return q; };
+  /** who could have a treat just now */
+  function treatCandidates(t) {
+    const b = kitty.brain, list = [{ who: 'kitty', x: b.x, z: b.z, ok: b.canSnack() }];
+    if (friend) list.push({ who: 'friend', x: friend.brain.x, z: friend.brain.z, ok: friend.brain.canSnack() });
+    if (parrots?.waiting(t)) list.push({ who: 'parrot', x: parrots.grip.x, z: parrots.grip.z, ok: true });
+    return list;
+  }
+  /** why nobody got one (live play: said in the hint) */
+  function noTreatWhy(t) {
+    const near = (x, z) => Math.hypot(x - player.x, z - player.z) < treatMod.TREAT.reach;
+    const b = kitty.brain;
+    if (near(b.x, b.z) && b.isAsleep() && (!friend || !near(friend.brain.x, friend.brain.z) || friend.brain.isAsleep())) return `Shh, ${care.name} is asleep. Treats are for when she is awake`;
+    if (near(b.x, b.z) && !b.canSnack()) return `${care.name} is busy. Try again in a moment`;
+    return parrots?.waiting(t) ? 'Get closer to a cat, or to the parrot on its perch' : 'Get closer to a cat to toss it a treat';
+  }
+  /** toss a treat: to `who` ('kitty' | 'friend' | 'parrot'), or to whoever is best placed. False when it cannot be done now. */
+  function tossTreat(t = kitty.t, who = null) {
+    if (!treats || !player || !treatMod) return false;
+    if (tossing || t - lastTossAt < treatMod.TREAT.again || player.inBed || blast?.dead(t)) return false;
+    if (live && wallet.treats < 1) {
+      audio?.event({ type: 'ui-bad' });
+      flashHint(`No treats left. A treat jar (${TREAT_JAR.gives} treats) is ${TREAT_JAR.price} coins in the shop`, 5000);
+      return false;
+    }
+    const you = { x: player.x, z: player.z };
+    const list = treatCandidates(t);
+    const c = who ? list.find((x) => x.who === who && x.ok) : treatMod.chooseTarget(you, list, lastTreatTo);
+    if (!c) { if (live) { audio?.event({ type: 'ui-bad' }); flashHint(noTreatWhy(t), 4000); } return false; }
+    const rel = t + treatMod.TOSS.release;
+    const from0 = { x: you.x, y: 3.8, z: you.z };
+    let to, kind = 'fish', caught = false, eaten = null, dur;
+    if (c.who === 'parrot') {
+      kind = 'seed'; caught = true;
+      dur = treatMod.flightTime(from0, parrots.beakAt(t, beakV));
+      const bonus = seedFor(plots?.visits ?? 1);
+      if (!parrots.treat(t, rel + dur, bonus)) return false;
+      if (plots) { plots.visits++; saveGarden(); }
+      const bk = parrots.beakAt(rel + dur, beakV);       // where its beak will be as the cookie gets there
+      to = { x: bk.x, y: bk.y, z: bk.z };
+    } else {
+      const cat = c.who === 'kitty' ? kitty.brain : friend.brain;
+      const spot = treatMod.catSpot(cat, you, { mouth: CAT_MOUTH[c.who], pounce: c.who === 'kitty' ? 4.8 : 0, keep: keepTreat });
+      to = { x: spot.x, y: 0, z: spot.z };
+      dur = treatMod.flightTime(from0, to);
+      const ok = c.who === 'kitty' ? cat.treat(spot.x, spot.z, rel + dur, { pounce: spot.pounce }) : cat.treat(spot.x, spot.z, rel + dur);
+      if (!ok) return false;
+      const sn = cat.snack;                                // (the cat keeps this one until it is eaten)
+      eaten = () => sn;
+    }
+    if (live) { wallet.useTreat(); saveWallet(wallet); }
+    backToHer();
+    player.toss(to.x, to.z);
+    tossing = { start: t, at: rel, to, kind, caught, dur, eaten, who: c.who };
+    lastTreatTo = c.who; lastTossAt = t;
+    audio?.unlock();
+    paintTreatBtn();
+    dismissHint();
+    return true;
+  }
+  /** each step, once you have been moved: the treat leaves your hand at the moment the throw lets go of it */
+  function treatStep(t) {
+    if (!treats || !tossing) return;
+    if (t >= tossing.at) {
+      player.handWorld(handAt);
+      const plan = treatMod.planToss({ t: tossing.at, from: { x: handAt.x, y: handAt.y, z: handAt.z }, to: tossing.to, kind: tossing.kind, caught: tossing.caught, dur: tossing.dur });
+      treats.toss(plan, tossing.eaten);
+      treats.hold(tossing.kind, null);
+      playAt({ type: 'toss', speed: 14 }, handAt.x, handAt.y, handAt.z);
+      tossing = null;
+    } else treats.hold(tossing.kind, t >= tossing.start + 0.06 ? player.handWorld(handAt) : null);
+  }
+  /** each frame: the treats are drawn; one landing makes a little tick and a puff */
+  function paintTreats(t) {
+    if (!treats) return;
+    for (const e of treats.update(t)) if (e.type === 'treat-land') { playAt({ type: 'seed-land' }, e.x, 0.3, e.z); fx?.dust(e.t, e.x, e.z, 0.4, 3); }
+  }
+  let paintTreatBtn = () => {};
 
   const kittyState = () => {
     const b = kitty.brain, h = kitty.headPosition();
@@ -1512,6 +1639,7 @@ async function start() {
       friendName: care.friendName, ...(care.friendMet || friendMet ? { friendMet: true } : {}),
       ...(care.mindHint ? { mindHint: true } : {}),
       ...(care.homeSeen || saved?.homeSeen ? { homeSeen: true } : {}),
+      ...(care.treatsBought || saved?.treatsBought ? { treatsBought: true } : {}),
       ...(mind && !mindParam ? { mind: mind.toJSON() } : saved?.mind ? { mind: saved.mind } : {}) });
   }
   if (kitty && (filmTag || (showUI && !demo))) {
@@ -1537,6 +1665,30 @@ async function start() {
     $('care-pet').addEventListener('click', act(() => kitty.pet()));
     $('care-feed').addEventListener('click', act(() => kitty.feed()));
     $('care-play').addEventListener('click', act(() => kitty.play()));
+    // Day 9: Treat (or T): toss one to whoever is near. No treats: off to the shop for a jar
+    const treatBtn = $('care-treat'), treatCount = $('care-treats');
+    if (player && treatBtn) {
+      treatBtn.hidden = false;
+      paintTreatBtn = () => {
+        const n = wallet.treats;
+        treatCount.textContent = String(n);
+        treatBtn.classList.toggle('is-empty', n < 1);
+        treatBtn.setAttribute('aria-label', n ? `Toss a treat (${n} left)` : 'Toss a treat (none left: buy a treat jar in the shop)');
+      };
+      paintTreatBtn();
+      const doTreat = () => {
+        audio?.unlock();
+        if (wallet.treats < 1 && !tossing) { audio?.event({ type: 'ui-bad' }); flashHint(`No treats yet. A treat jar is ${TREAT_JAR.price} coins: off to the shop!`, 4000); goShop(); return; }
+        tossTreat();
+      };
+      treatBtn.addEventListener('click', doTreat);
+      addEventListener('keydown', (e) => {
+        if (e.code !== 'KeyT' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.target?.closest?.('dialog, input, textarea, [contenteditable]')) return;
+        e.preventDefault();
+        doTreat();
+      });
+    }
     const menuSound = $('menu-sound');
     const paintSound = () => {
       soundBtn.setAttribute('aria-pressed', String(!care.muted));
@@ -1705,9 +1857,53 @@ async function start() {
       else (it.slot === 'toy' ? shopToys : shopGrid).append(b);
       return { it, b, tag };
     });
+    // Day 9: the treat jar (a jar of 6 treats; buy as many as you like, up to what you can carry)
+    const shopTreats = $('shop-treats');
+    const jarCard = (() => {
+      if (!shopTreats) return null;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'shop-card'; b.dataset.item = TREAT_JAR.id;
+      const img = document.createElement('img');
+      img.src = stamped('models/shop/treatjar.webp'); img.alt = ''; img.width = 320; img.height = 320; img.decoding = 'async'; img.loading = 'lazy';
+      const name = document.createElement('span'); name.className = 'shop-name'; name.textContent = `${TREAT_JAR.name} · ${TREAT_JAR.gives}`;
+      const tag = document.createElement('span'); tag.className = 'shop-tag';
+      b.append(img, name, tag);
+      shopTreats.append(b);
+      return { b, tag };
+    })();
+    function paintJar() {
+      if (!jarCard) return;
+      const { b, tag } = jarCard, full = wallet.treats >= TREAT_MAX, can = wallet.canBuyTreats();
+      b.dataset.state = full ? 'owned' : can ? 'buy' : 'dear';
+      if (!care.treatsBought) b.dataset.new = '1'; else delete b.dataset.new;
+      tag.textContent = full ? 'Full' : String(TREAT_JAR.price);
+      b.setAttribute('aria-label', full ? `Treat jar: you have ${wallet.treats} treats, as many as you can carry`
+        : `Treat jar, ${TREAT_JAR.gives} treats: ${TREAT_JAR.price} coins${can ? '. Buy it' : ', not enough yet'}. You have ${wallet.treats} treats`);
+    }
+    jarCard?.b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (wallet.treats >= TREAT_MAX) { shopStatus.textContent = 'Your pockets are full of treats! Toss some first.'; return; }
+      if (!wallet.buyTreats()) {
+        audio?.event({ type: 'nope' });
+        const need = TREAT_JAR.price - wallet.tokens;
+        shopStatus.textContent = `${need} more coin${need === 1 ? '' : 's'} for the treat jar. Look after her, grow fruit, or open atom boxes.`;
+        return;
+      }
+      const firstJar = !care.treatsBought;
+      care.treatsBought = true; persist();
+      saveWallet(wallet);
+      audio?.unlock(); audio?.event({ type: 'buy' });
+      setTimeout(() => player?.cheer(), 350);
+      paintShop(); paintTreatBtn();
+      shop.close();
+      backToHer();
+      flashHint(firstJar ? `A treat jar: ${TREAT_JAR.gives} treats! ${coarse ? 'Tap Treat' : 'Click Treat (or press T)'} to toss one to a cat, or to the parrot when it waits on its perch`
+        : `+${TREAT_JAR.gives} treats (you have ${wallet.treats})`, firstJar ? 9000 : 3000);
+    });
     let shownNew = false;
     const paintShop = () => {
       shopHave.textContent = String(wallet.tokens);
+      paintJar();
       for (const { it, b, tag } of shopCards) {
         const owned = wallet.owns(it.id), on = wallet.isWearing(it.id);
         b.dataset.state = on ? 'on' : owned ? 'owned' : wallet.canBuy(it.id) ? 'buy' : 'dear';
@@ -1741,7 +1937,10 @@ async function start() {
       audio?.unlock();
       audio?.event({ type: 'shop-open' });
       dismissHint();
-      if (!shownNew && !wallet.owns(NEW_ITEM)) {             // the first look inside: the new thing is in view
+      if (!shownNew && !care.treatsBought && jarCard) {        // Day 9: the first look inside: the treat jar is in view
+        shownNew = true;
+        jarCard.b.scrollIntoView({ block: 'nearest' });
+      } else if (!shownNew && !wallet.owns(NEW_ITEM)) {        // the first look inside: the new thing is in view
         shownNew = true;
         shopCards.find((c) => c.it.id === NEW_ITEM)?.b.scrollIntoView({ block: 'nearest' });
       }
@@ -1749,7 +1948,7 @@ async function start() {
     tokensEl.addEventListener('click', () => { audio?.unlock(); goShop(); });
     shopItems.addEventListener('click', (e) => {
       const card = e.target.closest('.shop-card');
-      if (!card) return;
+      if (!card || card.dataset.item === TREAT_JAR.id) return;
       const it = itemById(card.dataset.item);
       if (wallet.isWearing(it.id)) { wallet.takeOff(it.slot); dressNow('wear'); return; }
       if (wallet.owns(it.id)) { wallet.wear(it.id); dressNow('wear'); if (it.slot === 'toy') setTimeout(() => kitty.play(), 500); return; }
@@ -2013,7 +2212,10 @@ async function start() {
   // hint, until the first tap that does something
   if (showUI && !demo && !short) {
     hintEl.textContent = kitty && player
-      ? (homeMod && !saved?.homeSeen                                        // the day's new thing (Day 8): the home
+      ? (!care.treatsBought                                                 // the day's new thing (Day 9): treats
+        ? (coarse ? `Tap the ground to walk there · New: treats for the cats and the parrot! A treat jar is ${TREAT_JAR.price} coins in the shop`
+          : `Click the ground or use WASD to walk · New: treats for the cats and the parrot! A treat jar is ${TREAT_JAR.price} coins in the shop`)
+        : homeMod && !saved?.homeSeen                                        // Day 8: the home
         ? (coarse ? 'Tap the ground to walk there · New: a home for all three of you! Tap the house to go in'
           : 'Click the ground or use WASD to walk · New: a home for all three of you! Click the house to go in')
         : gardenMod && !wallet.seedTotal && !savedGarden                    // the day's new thing (Day 7): parrots, seeds, a garden
@@ -2104,7 +2306,7 @@ async function start() {
     let ks = 0;
     if (kitty && mind && player) kitty.setFriend(player.x, player.z);      // so she can come over to you
     if (wandOn && !demo) kitty.setWandTip(player.tip());                   // the line runs from the tip of your stick
-    if (kitty) ks = demo ? kitty.simulateTo(t, player || friend ? (bt) => { if (player) syncPlayer(bt); friend?.stepTo(bt, friendWorld); } : null) : kitty.advance(dt, camera.position);
+    if (kitty) ks = demo ? kitty.simulateTo(t, player || friend ? (bt) => { if (player) { syncPlayer(bt); treatStep(bt); } friend?.stepTo(bt, friendWorld); } : null) : kitty.advance(dt, camera.position);   // (Day 9: a treat leaves your hand on its very step)
     let fs = 0;                                            // her friend: in lockstep with her in recordings
     if (friend) fs = demo ? friend.stepTo(kitty.t, friendWorld) : friend.advance(dt, friendWorld());
     clockMs = t * 1000;
@@ -2145,6 +2347,7 @@ async function start() {
       }
       if (wandOn) aimRod();
       bedtimeStep(kitty.t);                                // Day 8
+      treatStep(kitty.t);                                  // Day 9: the treat leaves your hand
     }
     if (kitty && !demo && follow) {                        // the camera keeps you in the middle (before Day 3: the kitty)
       const f = kitty.interest(interest);
@@ -2199,6 +2402,7 @@ async function start() {
       paintAtoms(kitty.t);                                 // (first: the Atomic coins it starts flying are counted at once)
       paintTokens(kitty.t);
       paintGarden(kitty.t);
+      paintTreats(kitty.t);                                // Day 9
     }
     if (kitty) fx?.update(kitty.t);
     if (house) paintHome(kitty ? kitty.t : t, dt);       // Day 8: the roof lifts while you are inside; walls in the way fade
@@ -2222,7 +2426,7 @@ async function start() {
     const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000));
     if (dialog.open) { last = ts; return; }                // nothing to see behind the Day log
     // when nobody is touching the camera, 30 fps is plenty
-    if (!demo && rig.idle() && !player?.busy() && !(kitty && (kitty.busy() || friend?.busy() || fx?.busy() || tokenFX?.busy() || atomFX?.busy() || atomBox?.busy(kitty.t) || parrots?.busy() || garden?.busy(kitty.t) || blast?.active(kitty.t) || wardrobe?.busy(kitty.t) || house?.busy() || nap.on || (wandOn && wand.busy())))) { skip = !skip; if (skip) return; }
+    if (!demo && rig.idle() && !player?.busy() && !(kitty && (kitty.busy() || friend?.busy() || fx?.busy() || tokenFX?.busy() || atomFX?.busy() || atomBox?.busy(kitty.t) || parrots?.busy() || garden?.busy(kitty.t) || blast?.active(kitty.t) || wardrobe?.busy(kitty.t) || house?.busy() || nap.on || (wandOn && wand.busy()) || !!tossing || (treats?.count ?? 0) > 0))) { skip = !skip; if (skip) return; }
     last = ts;
     step((ts - t0) / 1000, dt);
     // Day 6: a device that cannot keep up with the finished picture (glow, grade) gets the plain one; checked over
@@ -2245,6 +2449,7 @@ async function start() {
     get friend() { return friend; }, get fx() { return fx; },
     get atomBox() { return atomBox; }, get atomMod() { return atomMod; }, get blast() { return blast; },
     get garden() { return garden; }, get parrots() { return parrots; }, get plots() { return plots; }, get gardenMod() { return gardenMod; },
+    get treats() { return treats; }, tossTreat: (who) => tossTreat(kitty.t, who), get tossing() { return tossing; },   // Day 9
     /** Screen height fraction (from the top) of the visible horizon: the plate's far edge. */
     horizonFrac() {
       camera.updateMatrixWorld();

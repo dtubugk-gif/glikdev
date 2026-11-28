@@ -71,6 +71,8 @@ function rng(seed) {
 // one-shot clips: they play once, start and end standing; how long each one is the clip's own length
 const ACTS = { nuzzle: 'Nuzzle', boop: 'Boop', playbow: 'PlayBow', tumble: 'Tumble', hop: 'Hop', meow: 'Meow', stretch: 'Stretch' };
 const SETTLED = ['sit', 'idle', 'groom'];
+/** Day 9: a treat is one Eat loop, three crunches (as for her) */
+export const NIBBLE = { seconds: 1.6, bites: [0.3, 0.8, 1.3] };
 const MOVING = ['walk', 'trot', 'run'];
 
 /**
@@ -97,7 +99,7 @@ export function createFriendBrain(o = {}) {
   function enter(mode, timer = 0) { f.mode = mode; f.timer = timer; }
   const sitting = () => ['sit', 'sitdown', 'purr', 'groom'].includes(f.mode);
   const lying = () => ['liedown', 'sleep'].includes(f.mode);
-  const committed = () => ['nuzzle', 'boop', 'playbow', 'tumble', 'hop', 'meow', 'stretch', 'purr', 'sitdown', 'standup', 'liedown', 'eat', 'face'].includes(f.mode);
+  const committed = () => ['nuzzle', 'boop', 'playbow', 'tumble', 'hop', 'meow', 'stretch', 'purr', 'sitdown', 'standup', 'liedown', 'eat', 'face', 'nibble'].includes(f.mode);
 
   /** go somewhere: from sitting it stands up first, from lying it wakes up first */
   function go(target, goal, { fast = 0, close = false } = {}) {
@@ -198,6 +200,7 @@ export function createFriendBrain(o = {}) {
     const k = w.kitty;
     if (!k) return null;
     if (f.hello && f.t >= (o.helloDelay ?? 0)) return 'hello';
+    if (f.snack && f.snack.eatenAt == null) return 'snack';     // Day 9: a treat for it
     if (k.asleep || basketTime()) return 'sleep';
     if (k.bowl && k.bowl.eatenAt == null && (k.eating || Math.hypot(k.bowl.x - k.x, k.bowl.z - k.z) < 9)) return 'eat';
     if (k.playing) return 'watch';
@@ -216,6 +219,12 @@ export function createFriendBrain(o = {}) {
         break;
       }
       case 'eat': { const s = eatSpot(k); go(s, 'eat', { fast: 1, close: true }); break; }
+      case 'snack': {                                      // Day 9: to the treat, mouth over it
+        const sn = f.snack, dx = f.x - sn.x, dz = f.z - sn.z, d = Math.hypot(dx, dz) || 1, m = mouth();
+        if (d < m + 0.8) { f.target = null; f.goal = 'snack'; f.face = { x: sn.x, z: sn.z, then: 'snack' }; if (sitting()) { f.next = 'face'; enter('standup', FRIEND.clips.Sit / 1.3); } else enter('face'); break; }
+        go({ x: sn.x + (dx / d) * m, z: sn.z + (dz / d) * m }, 'snack', { fast: d > 14 ? 2 : 1, close: true });
+        break;
+      }
       case 'watch': { const s = watchSpot(k); if (Math.hypot(s.x - f.x, s.z - f.z) > 4) go(s, 'watch', { fast: 1 }); break; }
       case 'follow': {
         const s = besideSpot(k), d = Math.hypot(s.x - f.x, s.z - f.z);
@@ -265,6 +274,7 @@ export function createFriendBrain(o = {}) {
     if (g === 'hello' && k) { f.hello = false; f.met = true; f.lastSocial = f.t; f.face = { x: k.head[0], z: k.head[2], then: 'boop' }; enter('face'); emit('friend-hello'); return; }
     if ((g === 'nuzzle' || g === 'boop') && k) { f.face = { x: k.head[0], z: k.head[2], then: g }; enter('face'); return; }
     if (g === 'eat' && k?.bowl) { f.face = { x: k.bowl.x, z: k.bowl.z, then: 'eat' }; enter('face'); return; }
+    if (g === 'snack' && f.snack) { f.face = { x: f.snack.x, z: f.snack.z, then: 'snack' }; enter('face'); return; }
     if (g === 'sleep') { lieDown(k, w); return; }
     if (g === 'player' && w.player) { f.face = { x: w.player.x, z: w.player.z, then: rand() < 0.5 ? 'playbow' : 'boop' }; enter('face'); emit('trill'); return; }
     if (g === 'watch' && k) { f.face = { x: (k.yarn || k).x, z: (k.yarn || k).z, then: 'idle' }; enter('face'); return; }
@@ -347,6 +357,22 @@ export function createFriendBrain(o = {}) {
     return true;
   };
   function startPurr() { enter('purr'); f.purrUntil = f.t + 3.4; emit('purr'); }
+  // ---------------------------------------------------------------- Day 9: a treat you tossed it
+  f.snack = null;                                          // {x, z, at (lands), bites, eatenAt}
+  /** can it have a treat just now? (awake, not on its way to its first hello, not eating one already) */
+  f.canSnack = () => !lying() && !f.hello && !(f.snack && f.snack.eatenAt == null) && f.mode !== 'nibble' && f.mode !== 'eat';
+  /** a treat lands at (x, z) at time `at`: it goes for it, and crunches it up ('snack-eaten') */
+  f.treat = (x, z, at = f.t) => {
+    if (!f.canSnack()) return false;
+    f.snack = { x: clamp(x, -LIMIT, LIMIT), z: clamp(z, -LIMIT, LIMIT), at, bites: 0, eatenAt: null };
+    if (f.mode === 'purr') emit('purr-end');
+    f.next = null; f.after = null;
+    emit('chirp');
+    emit('snack', { x, z, at });
+    f.lastThink = -1e9;
+    if (!committed() || ['purr', 'sitdown', 'face'].includes(f.mode)) pursue('snack', W || {});
+    return true;
+  };
   /**
    * Recordings: do this now (the same thing at the same time in every take). With a script it never picks
    * anything of its own accord, so only the script and her (and you) move it.
@@ -390,6 +416,7 @@ export function createFriendBrain(o = {}) {
     }
     // wake when she wakes
     if (lying() && k && !k.asleep && !basketTime()) { f.basketUntil = 0; wake(); }
+    if (f.snack && f.snack.eatenAt != null && f.t - f.snack.eatenAt > 0.6) f.snack = null;
 
     switch (f.mode) {
       case 'sit': case 'idle':
@@ -433,13 +460,31 @@ export function createFriendBrain(o = {}) {
         if (!k?.bowl || k.bowl.eatenAt != null) { emit('eaten'); f.after = 'groom'; enter('sitdown', FRIEND.clips.Sit); }
         else if (f.timer <= 0) { f.timer = 0.5 + rand() * 0.25; emit('bite'); }
         break;
+      case 'nibble': {                                     // Day 9: crunching up a treat
+        f.speed = 0;
+        const sn = f.snack, e = NIBBLE.seconds - f.timer;
+        if (sn) while (sn.bites < NIBBLE.bites.length && e >= NIBBLE.bites[sn.bites]) { sn.bites++; emit('bite', { snack: true, n: sn.bites }); }
+        if (f.timer <= 0) {
+          if (sn) { sn.bites = NIBBLE.bites.length; sn.eatenAt = f.t; }
+          f.happy = clamp(f.happy + 0.15, 0, 1);
+          emit('snack-eaten'); emit('trill');
+          f.after = 'groom'; enter('sitdown', FRIEND.clips.Sit);
+        }
+        break;
+      }
       case 'face': {
         f.speed = 0;
         const fc = f.face;
         if (!fc) { enter('idle', 1); break; }
         if (turnTo(fc.x, fc.z, dt) < 0.08) {
           f.face = null;
-          if (fc.then === 'eat') { enter('eat', 0.4); emit('eat'); }
+          if (fc.then === 'snack' && f.snack) {               // Day 9: wait for it to land, then crunch
+            if (f.t < f.snack.at + 0.1) { f.face = fc; f.snackWait = true; break; }
+            f.snackWait = false;
+            f.target = null; f.goal = null;
+            enter('nibble', NIBBLE.seconds); emit('snack-start');
+          }
+          else if (fc.then === 'eat') { enter('eat', 0.4); emit('eat'); }
           else if (ACTS[fc.then]) start(fc.then);
           else if (fc.then === 'sit') enter('sitdown', FRIEND.clips.Sit);
           else enter('idle', 2 + rand() * 2);
@@ -487,7 +532,8 @@ export function createFriendBrain(o = {}) {
       case 'walk': return { name: 'Walk', rate: clamp(f.speed / speed('walk'), 0.35, 1.5) };
       case 'trot': return { name: 'Trot', rate: clamp(f.speed / speed('trot'), 0.45, 1.35) };
       case 'run': return { name: 'Run', rate: clamp(f.speed / speed('run'), 0.6, 1.3), fade: 0.25 };
-      case 'face': return { name: 'Walk', rate: 0.6 };
+      case 'face': return f.snackWait ? { name: 'Idle', rate: 1, fade: 0.2 } : { name: 'Walk', rate: 0.6 };
+      case 'nibble': return { name: 'Eat', rate: 1, fade: 0.25 };
       case 'sitdown': return { name: 'Sit', rate: 1, once: true };
       case 'standup': return { name: 'Sit', rate: -1.3, once: true };
       case 'sit': return { name: 'SitIdle', rate: 1 };

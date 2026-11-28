@@ -69,6 +69,11 @@ export const skinById = (id) => SKINS.find((k) => k.id === id) || null;
 export const SEED_IDS = ['pineapple', 'dragonfruit', 'mangosteen'];
 export const MAX_SEEDS = 99;
 
+// Day 9 (idea by @elenaabrosimova1968: "Treats for parrot and cats"): a treat jar from the shop holds this many
+// treats, for this many coins; you carry up to MAX_TREATS (treatlogic.js has the rest of the rules)
+export const TREAT_JAR = { id: 'treatjar', name: 'Treat jar', price: 5, gives: 6 };
+export const MAX_TREATS = 60;
+
 export const CALL_COOLDOWN = 20;
 export const MAX_TOKENS = 9999;
 
@@ -84,6 +89,7 @@ export function rewardFor(e, state = {}) {
     case 'eaten': return 3;
     case 'swat': return e.solo ? 0 : 1;                  // her own game, played by herself, earns nothing
     case 'answered': return 2;                           // she came to ask you for something, and you did it
+    case 'snack-eaten': return 1;                        // Day 9: she crunched up a treat you tossed her
     case 'arrive':
       if (e.goal !== 'call') return 0;
       if (state.callAt != null && e.t - state.callAt < CALL_COOLDOWN) return 0;
@@ -129,6 +135,8 @@ export function createWallet(saved = null) {
   const skins = new Set((Array.isArray(s.skins) ? s.skins : []).filter((id) => skinById(id)));
   const seeds = {};
   for (const id of SEED_IDS) { const v = s.seeds && typeof s.seeds === 'object' ? Number(s.seeds[id]) : 0; seeds[id] = Number.isFinite(v) ? Math.max(0, Math.min(MAX_SEEDS, Math.floor(v))) : 0; }
+  const tv = Number(s.treats);
+  let treats = Number.isFinite(tv) ? Math.max(0, Math.min(MAX_TREATS, Math.floor(tv))) : 0;   // Day 9: treats in your pocket
   const given = new Set(Array.isArray(s.gifts) ? s.gifts : []);
   const owned = new Set((Array.isArray(s.owned) ? s.owned : []).filter((id) => itemById(id) && !given.has(id)));
   const wearing = {};
@@ -167,6 +175,17 @@ export function createWallet(saved = null) {
     addSeed(id, n = 1) { if (!SEED_IDS.includes(id)) return 0; const k = Math.max(0, Math.min(MAX_SEEDS - seeds[id], int(n))); seeds[id] += k; return k; },
     /** takes one seed out of the bag to plant it; false when there is none */
     useSeed(id) { if (!SEED_IDS.includes(id) || seeds[id] < 1) return false; seeds[id]--; return true; },
+    /** Day 9: the treats you carry; a jar from the shop adds TREAT_JAR.gives; each toss uses one */
+    get treats() { return treats; },
+    canBuyTreats: () => tokens >= TREAT_JAR.price && treats < MAX_TREATS,
+    buyTreats() {
+      if (tokens < TREAT_JAR.price || treats >= MAX_TREATS) return false;
+      tokens -= TREAT_JAR.price;
+      treats = Math.min(MAX_TREATS, treats + TREAT_JAR.gives);
+      return true;
+    },
+    addTreats(n) { const k = Math.max(0, Math.min(MAX_TREATS - treats, int(n))); treats += k; return k; },
+    useTreat() { if (treats < 1) return false; treats--; return true; },
     canBuySkin: (id) => { const k = skinById(id); return !!k && !skins.has(id) && tokens >= k.price; },
     /** buys a fur skin with coins; false when it is unknown, already hers or too dear */
     buySkin(id) {
@@ -197,6 +216,6 @@ export function createWallet(saved = null) {
       wearing[slot] = null;
       return true;
     },
-    toJSON: () => ({ tokens, earned, owned: [...owned], wearing: { ...wearing }, skins: [...skins], seeds: { ...seeds } }),
+    toJSON: () => ({ tokens, earned, owned: [...owned], wearing: { ...wearing }, skins: [...skins], seeds: { ...seeds }, treats }),
   };
 }

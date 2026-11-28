@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Glikdev – Day 8: a home for the cats and you</title>
-  <meta name="description" content="A game built one YouTube comment at a time. Day 8: a home for both cats and you. Walk in through its arched door: her bed, Mochi's basket and your own bed are inside. Tap your bed for bedtime and everyone curls up to sleep. Comment what Day 9 should add.">
+  <title>Glikdev – Day 9: treats for the parrot and the cats</title>
+  <meta name="description" content="A game built one YouTube comment at a time. Day 9: treats for the parrot and the cats. Buy a treat jar in the kitty shop and toss them: the kitty pounces on hers, Mochi crunches its own, and the parrot catches a seed cookie and drops you a bonus seed. Comment what Day 10 should add.">
   <meta name="theme-color" content="#a9cfee">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Glikdev">
-  <meta property="og:title" content="Glikdev – Day 8: a home for the cats and you">
-  <meta property="og:description" content="A game built one YouTube comment at a time. Day 8: a home for both cats and you, with a bed for each of you. Bedtime! What should Day 9 add?">
+  <meta property="og:title" content="Glikdev – Day 9: treats for the parrot and the cats">
+  <meta property="og:description" content="A game built one YouTube comment at a time. Day 9: toss treats to the cats and the parrot. They pounce, crunch and say thank you. What should Day 10 add?">
   <meta property="og:url" content="https://dtubugk-gif.github.io/glikdev/">
   <meta property="og:image" content="https://dtubugk-gif.github.io/glikdev/poster.jpg">
   <meta property="og:image:width" content="1440">
   <meta property="og:image:height" content="900">
-  <meta property="og:image:alt" content="A cosy cream cottage with a timber frame, a tiled roof and a wide arched door, a big ginger kitty and a small cream kitten in front of it">
+  <meta property="og:image:alt" content="A small person in an orange hoodie tosses a fish biscuit; the big ginger kitty crouches to pounce while the cream kitten Mochi crunches a treat of its own, in front of the kitty shop">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="logo.svg?v=9ab4f11ff90d" type="image/svg+xml">
   <link rel="preload" href="fonts/fredoka-700.woff2" as="font" type="font/woff2" crossorigin>
@@ -36,6 +36,8 @@
       "./src/kittysound.js": "./src/kittysound.js?v=9ab4f11ff90d",
       "./src/kittyaudio.js": "./src/kittyaudio.js?v=9ab4f11ff90d",
       "./src/tokens.js": "./src/tokens.js?v=9ab4f11ff90d",
+      "./src/treatlogic.js": "./src/treatlogic.js?v=9ab4f11ff90d",
+      "./src/treats.js": "./src/treats.js?v=9ab4f11ff90d",
       "./src/player.js": "./src/player.js?v=9ab4f11ff90d",
       "./src/town.js": "./src/town.js?v=9ab4f11ff90d",
       "./src/outfits.js": "./src/outfits.js?v=9ab4f11ff90d",
@@ -75,9 +77,9 @@
         <img class="logo" src="logo.svg?v=9ab4f11ff90d" alt="Glikdev" width="36" height="36">
         <span>A game built by YouTube comments</span>
       </p>
-      <h1><span class="title-day">Day 8.</span> <span class="title-line">A home for all three of you.</span></h1>
+      <h1><span class="title-day">Day 9.</span> <span class="title-line">Toss a treat. They pounce!</span></h1>
       <!-- static fallback; main.js rewrites the day, the headline and the bubble from the newest days.json entry -->
-      <p class="bubble">What should Day 9 add? Comment it.</p>
+      <p class="bubble">What should Day 10 add? Comment it.</p>
     </header>
 
     <p class="status" id="status" role="status" aria-live="polite">Loading the world…</p>
@@ -112,6 +114,12 @@
       <button class="care-btn" id="care-play" type="button">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle class="fill" cx="11" cy="11" r="7.5"/><circle cx="11" cy="11" r="7.5"/><path d="M5 7.5c4 1 8 4.2 9.5 10.5M8.2 4.2c3.6 2 6 5.5 6.6 9.8M4.2 13c3-.6 6.3.3 9 2.8M16.8 16.4c1.5 1.4 2.7 2.4 4.2 3"/></svg>
         <span class="care-label">Play</span>
+      </button>
+      <!-- Day 9: toss a treat (idea by @elenaabrosimova1968); the number is how many you have -->
+      <button class="care-btn care-treat" id="care-treat" type="button" aria-label="Toss a treat" hidden>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M2.8 12c2.7-4.3 8.6-5.4 12.9-2.1l4.6-3v10.2l-4.6-3C11.4 17.4 5.5 16.3 2.8 12Z"/><path d="M2.8 12c2.7-4.3 8.6-5.4 12.9-2.1l4.6-3v10.2l-4.6-3C11.4 17.4 5.5 16.3 2.8 12Z"/><path d="M10.6 9.4c1.1 1.6 1.1 3.6 0 5.2M13.2 10.2c.7 1.1.7 2.5 0 3.6"/><circle cx="6.9" cy="11.3" r="1"/></svg>
+        <span class="care-label">Treat</span>
+        <span class="care-badge care-count" id="care-treats">0</span>
       </button>
       <button class="care-btn care-sound" id="care-sound" type="button" aria-pressed="true" aria-label="Sound on">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M4 9.5h3.6L12 5.6v12.8l-4.4-3.9H4Z"/><path d="M4 9.5h3.6L12 5.6v12.8l-4.4-3.9H4Z"/><path class="wave" d="M15.4 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4"/><path class="cross" d="m15.5 9.5 5 5m0-5-5 5"/></svg>
@@ -240,8 +248,10 @@
         <h2 id="shop-title">Kitty shop</h2>
         <p class="shop-purse"><img src="models/shop/token.webp?v=9ab4f11ff90d" alt="" width="28" height="28"><span id="shop-have">0</span><span class="shop-purse-label"> coins</span></p>
       </div>
-      <p class="namer-sub">Welcome to the kitty shop! Pet her, feed her and play with her to earn coins. Grow fruit and open atom boxes for more. Make her angry and you lose some.</p>
+      <p class="namer-sub">Welcome to the kitty shop! Pet her, feed her and play with her to earn coins. Grow fruit and open atom boxes for more. Make her angry and you lose some. New: treats, for both cats and the parrot.</p>
       <div id="shop-items">
+        <h3 class="shop-sub" id="shop-treats-title">Treats</h3>
+        <div class="shop-grid" id="shop-treats" role="group" aria-labelledby="shop-treats-title"></div>
         <h3 class="shop-sub" id="shop-outfits-title">Outfits</h3>
         <div class="shop-grid" id="shop-grid" role="group" aria-labelledby="shop-outfits-title"></div>
         <h3 class="shop-sub" id="shop-toys-title">Toys</h3>
