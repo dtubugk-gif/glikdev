@@ -45,7 +45,7 @@ test('the outfits file holds the token and every piece', () => {
   const jsonLen = buf.readUInt32LE(12);
   const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
   const names = new Set(gltf.nodes.map((n) => n.name));
-  for (const n of ['Token', 'Wing_L', 'Wing_R', 'Temple_L', 'Temple_R', ...ITEMS.filter((i) => i.node).map((i) => i.node)]) assert.ok(names.has(n), n);
+  for (const n of ['Token', 'Wing_L', 'Wing_R', 'Temple_L', 'Temple_R', ...ITEMS.filter((i) => i.node && !i.file).map((i) => i.node)]) assert.ok(names.has(n), n);
   assert.ok(buf.length < 5 * 1024 * 1024, 'under 5 MB');
 });
 

@@ -29,11 +29,11 @@ function run(b, seconds, each) {
   return events;
 }
 
-test('the fish on a stick is in the shop, has a price, is the new thing, and rings', () => {
+test('the fish on a stick is in the shop, has a price, and rings', () => {
   const it = itemById('toywand');
   assert.ok(it && it.wand && it.slot === 'toy' && it.jingle);
   assert.ok(it.price >= 8 && it.price <= 20, 'a few minutes of looking after her');
-  assert.equal(NEW_ITEM, 'toywand');
+  assert.notEqual(NEW_ITEM, 'toywand', 'it was the new thing on Day 4; a later day has its own now');
   assert.equal(ITEMS.filter((i) => i.wand).length, 1);
 });
 

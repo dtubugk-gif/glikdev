@@ -64,6 +64,10 @@ const FILES = {
   plant: ['sounds/plant1.mp3', 'sounds/plant2.mp3'], sprout: ['sounds/sprout1.mp3', 'sounds/sprout2.mp3', 'sounds/sprout3.mp3'],
   ripe: ['sounds/ripe.mp3'], pick: ['sounds/pick.mp3'], fruitPop: ['sounds/fruitpop1.mp3', 'sounds/fruitpop2.mp3', 'sounds/fruitpop3.mp3'],
   mutIrradiated: ['sounds/mut_irradiated.mp3'], mutCherenkov: ['sounds/mut_cherenkov.mp3'], mutAtomic: ['sounds/mut_atomic.mp3'],
+  // Day 10: the toys: winding the clockwork mouse, its run (long: a full wind; zip: a swat's or a kick's), a kick, the chest
+  windup: ['sounds/windup1.mp3', 'sounds/windup2.mp3'], scurry: ['sounds/scurry.mp3'], zip: ['sounds/zip.mp3'],
+  kick: ['sounds/kick1.mp3', 'sounds/kick2.mp3', 'sounds/kick3.mp3'],
+  chestOpen: ['sounds/chestopen.mp3'], chestClose: ['sounds/chestclose.mp3'],
   music: ['sounds/music.mp3'],
 };
 
@@ -105,6 +109,8 @@ const FAM = {
   plant: { pitch: 0.6, level: 1, send: 0.05, cap: 1 }, sprout: { pitch: 0.8, level: 1, send: 0.1, cap: 3 }, ripe: { send: 0.16, cap: 2 },
   pick: { pitch: 0.4, send: 0.1, cap: 1 }, fruitPop: { pitch: 0.3, level: 1, send: 0.12, cap: 4 },
   mutIrradiated: { send: 0.14, cap: 2 }, mutCherenkov: { send: 0.2, cap: 2 }, mutAtomic: { send: 0.18, cap: 2 },
+  windup: { pitch: 0.4, level: 1, send: 0.05, cap: 1 }, scurry: { pitch: 0.3, send: 0.04, cap: 1 }, zip: { pitch: 0.5, send: 0.04, cap: 1 },
+  kick: { pitch: 0.7, level: 1, send: 0.06, cap: 2 }, chestOpen: { pitch: 0.2, send: 0.1, cap: 1 }, chestClose: { pitch: 0.2, send: 0.1, cap: 1 },
 };
 
 // stand-ins while a recording loads (or if it cannot): never for a voice
@@ -118,6 +124,7 @@ const STAND_IN = {
   boxOpen: [S.click, 1], atom: [S.coin, 1], boom: [S.thud, 1],
   flap: [S.swat, 2], flapBig: [S.swat, 1], seedDrop: [S.swat, 1], seedLand: [S.step, 2], seedGet: [S.coin, 1], plant: [S.step, 2],
   sprout: [S.pop, 3], ripe: [S.coin, 1], pick: [S.pop, 1], fruitPop: [S.pop, 3], mutIrradiated: [S.coin, 1], mutCherenkov: [S.coin, 1], mutAtomic: [S.coin, 1],
+  windup: [S.tick, 2], kick: [S.thud, 1], chestOpen: [S.click, 1], chestClose: [S.thud, 1],
 };
 
 /** The friend kitten's voice: the same cats, about 3.5 semitones up (and so a little shorter). */
@@ -422,6 +429,11 @@ export function createKittyAudio(o = {}) {
           break;
         }
         case 'squeak': play('squeak', 1, at()); break;
+        case 'windup': play('windup', 1, at()); break;                                    // Day 10: the clockwork mouse
+        case 'scurry': play(e.secs > 2.5 ? 'scurry' : 'zip', 1, at()); break;
+        case 'kick': play('kick', Math.min(1.3, 0.75 + (e.speed || 0) / 40), at()); break;
+        case 'chest-open': play('chestOpen', 1, at()); break;
+        case 'chest-close': play('chestClose', 1, at()); break;
         case 'bite': play('crunch', small, at({ rate: fr })); break;
         case 'bowl': play('bowl', 1, at()); break;
         case 'refill': play('refill', 1, at()); break;

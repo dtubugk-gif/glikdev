@@ -344,6 +344,11 @@ async function start() {
         if (atomBox && demo && demo.startsWith('atom')) list.push(...atomBox.subjects());
         if (demo && (demo.startsWith('garden') || demo.startsWith('parrot'))) { if (garden) list.push(...garden.subjects()); if (parrots) list.push(...parrots.subjects()); }
         if (treats && demo && demo.startsWith('treat')) list.push(...treats.subjects(kitty.t));   // Day 9: the treat in the air
+        if (demo && (demo.startsWith('toy') || demo === 'windupchase')) {                         // Day 10: the toy, and the chest
+          const y = kitty.brain.yarn;
+          if (y) list.push([y.x, y.y, y.z]);
+          if (chest && demo !== 'toykick') list.push([chestMod.CHEST.x, 1.6, chestMod.CHEST.z]);
+        }
         if (blast?.dead(kitty.t)) return [blast.ghostAt(kitty.t)];     // you are a ghost: the lens is on it
       } catch { /* not made yet */ }
       return list;
@@ -402,6 +407,7 @@ async function start() {
   // Day 8 (idea by @Darkbacon155): the home. Its rules (walls, the way in and out) are homelogic.js; home.js draws it.
   // Until the model is in, nothing changes: no walls, no detours (and if it never loads, there is no house at all).
   let homeMod = null, house = null;
+  let chestMod = null, chest = null, wantChest = false;      // Day 10: the toy chest (it loads after the home)
   const playerBoxes = [...(town ? [town.SHOP_BOX] : []), ...(gardenMod ? [gardenMod.BED_BOX] : [])];
   if (kitty) try { homeMod = await import('./home.js'); } catch (err) { console.warn('Glikdev: the home did not load', err); }
   const homeRoute = (x, z, tx, tz, r) => (house ? homeMod.route(x, z, tx, tz, r) : { x: tx, z: tz });
@@ -410,9 +416,16 @@ async function start() {
       house = h;
       playerBoxes.push(...homeMod.WALL_BOXES, homeMod.OWNER_BED_BOX);
       kitty?.setHome({ route: (x, z, tx, tz) => homeMod.route(x, z, tx, tz, 2.4),
-        collide: (x, z) => homeMod.collide(x, z, 2.4, { bed: true, basket: true }), keep: (p) => homeMod.outOfHome(p.x, p.z, 3.2) });
+        collide: (x, z) => { const p = homeMod.collide(x, z, 2.4, { bed: true, basket: true }); return chest ? chestMod.outOfChest(p[0], p[1], 2.4) : p; },   // (Day 10: and round the toy chest)
+        keep: (p) => homeMod.outOfHome(p.x, p.z, 3.2) });
     }).catch((err) => { console.warn('Glikdev: the home did not load', err); house = null; }) : null;
   if (!live) await homing;
+  // Day 10 (idea by @stevenfettterley6291: "Toys"): the toy chest outside the cottage (toybox.js). Walk up to it, or tap it:
+  // its lid swings open and you pick a toy; the toy hops out of it and her game starts there.
+  if (kitty) try { chestMod = await import('./toybox.js'); } catch (err) { console.warn('Glikdev: the toy chest did not load', err); }
+  const chesting = chestMod ? chestMod.createToyChest({ scene: world.scene, url: stamped('models/toys10.glb'), renderer })
+    .then((c) => { chest = c; playerBoxes.push(c.box); }).catch((err) => { console.warn('Glikdev: the toy chest did not load', err); chest = null; }) : null;
+  if (!live) await chesting;
   if (kitty && (live || pd)) {
     try {
       const { createPlayer, PLAYER } = await import('./player.js');
@@ -554,7 +567,7 @@ async function start() {
   let wantShop = false, shopArmed = true, openShop = () => {}, repaintShop = () => {};
   /** you walk there; she comes along (unless she is busy), to a spot beside where you are going */
   function walkTo(x, z) {
-    wantShop = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
+    wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
     player.goTo(x, z);
     const b = kitty.brain;
     if (kittyBusy() || Math.hypot(x - b.x, z - b.z) < 13) return;
@@ -581,7 +594,7 @@ async function start() {
     if (!player) { openBox(i); return; }
     const dx = player.x - B.x, dz = player.z - B.z, d = Math.hypot(dx, dz) || 1;
     if (d < atomMod.NEAR) { wantBox = -1; player.faceTo(B.x, B.z); openBox(i); return; }
-    wantShop = false;
+    wantShop = false; wantChest = false;
     player.goTo(B.x + (dx / d) * atomMod.STAND, B.z + (dz / d) * atomMod.STAND);      // the near side of it
     wantBox = i;
     flashHint('Off to the atom box!', 2600);
@@ -602,6 +615,17 @@ async function start() {
       : 'Look out above!', dropped <= 2 ? 5000 : 2200);
     return true;
   }
+  /** Day 10: off to the toy chest; its lid opens when you get there (and the shop's toys come up) */
+  function goChest() {
+    if (!chest) return;
+    if (!player || chestMod.atChest(player.x, player.z)) { if (player) player.faceTo(chestMod.CHEST.x, chestMod.CHEST.z); openChest(); return; }
+    backToHer();
+    player.goTo(chestMod.CHEST_STAND.x, chestMod.CHEST_STAND.z);
+    wantShop = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
+    wantChest = true;
+    flashHint('Off to the toy chest!', 2200);
+  }
+  let openChest = () => {};
   /** off to the shop: its doormat; the wardrobe opens when you get there */
   function goShop() {
     if (!player || !town) { openShop(); return; }
@@ -648,6 +672,7 @@ async function start() {
         atomBox?.reset(); atomFX?.reset(); atomDue = []; nextDrop = null; dropped = 0; bonkAt = null;
         nap.on = false; nap.paidAt = -1e9; nap.both = null; nap.state = null;   // Day 8: bedtime starts over too
         treats?.reset(); tossing = null; lastTossAt = -1e9; lastTreatTo = null;   // Day 9: and the treats
+        chest?.reset();                                    // Day 10: the toy chest's lid shuts
         fx?.reset();
         blast?.reset();
         wand?.event(e, null);
@@ -655,7 +680,13 @@ async function start() {
         applyToy();
         return;
       }
-      if ((e.type === 'thud' || e.type === 'swat') && toyOut()?.jingle) audio?.event({ type: 'jingle' });
+      if ((e.type === 'thud' || e.type === 'swat' || e.type === 'kick') && toyOut()?.jingle) audio?.event({ type: 'jingle' });
+      if (e.type === 'kick') {                             // Day 10: a puff of dust where your foot met it
+        fx?.dust(e.t, e.x, e.z, 0.9, 6);
+        if (toyOut()?.id === 'toymouse') audio?.event({ type: 'squeak' });
+        if (live) tellOnce('kick', `Goal! ${care.name} is after it. Walk into a toy on the floor to kick it again`, 6000);
+      }
+      if (e.type === 'scurry' && live && toyOut()?.windup) tellOnce('windup', `Wind it up and off it runs! ${coarse ? 'Tap' : 'Press'} Play to wind it up again`, 6500);
       if (e.type === 'pet' || e.type === 'eaten' || e.type === 'snack-eaten') for (let k = 0; k < 3; k++) audio?.event({ type: 'heart', k, delay: 0.1 + k * 0.22 });   // her hearts float up
       if (e.type === 'bite' && e.snack) { const b = kitty.brain; fx?.dust(e.t, b.x + Math.sin(b.heading) * 2.9, b.z + Math.cos(b.heading) * 2.9, 0.3, 3); }   // Day 9: crumbs
       if (e.type === 'snack-eaten' && live && !tellOnce('treatcat', `${care.name} loves it! Every treat a cat eats is a coin, and it mends a cross cat`, 6500)) { /* told already */ }
@@ -674,6 +705,8 @@ async function start() {
         if (i >= 0) openBox(i, e.t);
         return;
       }
+      if (e.type === 'script' && e.what.type === 'chest') { if (chest?.open(e.t)) audio?.event({ type: 'chest-open' }); return; }   // Day 10 (filming)
+      if (e.type === 'script' && e.what.type === 'chestplay') { if (chest) { kitty.brain.play(chest.hop()); if (!e.what.keep) chest.close(e.t + 1.2); } return; }
       if (e.type === 'script' && e.what.type === 'treat') { tossTreat(e.t, e.what.to || null); return; }   // Day 9 (filming)
       if (e.type === 'script' && e.what.type === 'wear') { // filming: straight onto her, no shopping
         const it = itemById(e.what.id);
@@ -714,7 +747,7 @@ async function start() {
     const dressing = (async () => {
       try {
         const { createWardrobe, createTokenFX } = await import('./outfits.js');
-        wardrobe = await createWardrobe({ kitty, glbUrl: stamped('models/outfits.glb'), fitUrl: stamped('models/outfits_fit.json'), cat: baseCat(care.cat), renderer });
+        wardrobe = await createWardrobe({ kitty, glbUrl: stamped('models/outfits.glb'), fitUrl: stamped('models/outfits_fit.json'), fileUrl: (f) => stamped(`models/${f}.glb`), cat: baseCat(care.cat), renderer });
         tokenFX = createTokenFX({ scene: world.scene, camera, token: wardrobe.token });
         wardrobe.dress({ ...wallet.wearing, ...filmWear });
         applyToy();
@@ -751,7 +784,7 @@ async function start() {
             store ? { obj: store.group } : null, bedThing ? { obj: bedThing.group } : null,
             ...(garden ? garden.throwables() : []), parrots ? { obj: parrots.perch } : null]);
           player.stop();
-          wantBox = -1; wantShop = false;
+          wantBox = -1; wantShop = false; wantChest = false;
           audio?.event({ type: 'boom' });
           dismissHint();
         } else {
@@ -916,7 +949,7 @@ async function start() {
   function tapParrot() {
     if (!player) { parrots?.give(kitty.t); return; }
     const f = perchFront();
-    wantShop = false; wantBox = -1; wantGarden = null; wantPacket = -1;
+    wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantPacket = -1;
     player.goTo(f.x, f.z);
     wantParrot = true;
     flashHint('Off to the parrot!', 2400);
@@ -925,7 +958,7 @@ async function start() {
     const g = parrots?.lying(kitty.t).find((p) => p.i === i);
     if (!g) return;
     if (!player || Math.hypot(player.x - g.x, player.z - g.z) < 7) { collectPacket(i); return; }
-    wantShop = false; wantBox = -1; wantGarden = null; wantParrot = false;
+    wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false;
     player.goTo(g.x, g.z);
     wantPacket = i;
   }
@@ -949,7 +982,7 @@ async function start() {
   /** walk over to plot i to plant it or to pick it */
   function goTend(i, kind, fruit = null) {
     const stand = gardenMod.standFor(garden.where(i));
-    wantShop = false; wantBox = -1; wantParrot = false; wantPacket = -1;
+    wantShop = false; wantChest = false; wantBox = -1; wantParrot = false; wantPacket = -1;
     if (!player) { gardenDue.push({ t: kitty.t, i, kind, fruit }); return; }
     wantGarden = { i, kind, fruit, x: stand.x, z: stand.z };
     if (Math.hypot(player.x - stand.x, player.z - stand.z) < 2.5) return;   // (step() starts it on the next frame)
@@ -1201,7 +1234,7 @@ async function start() {
     if (!player || !house) return;
     if (player.inBed) return;
     backToHer();
-    wantShop = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
+    wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
     player.goToBed();
     if (live) flashHint('Bedtime!', 2200);
   }
@@ -1371,6 +1404,12 @@ async function start() {
     dismissHint();
     return true;
   }
+  /** Day 10 (idea by @stevenfettterley6291: "Toys"): each step, once you have been moved: walk into her toy and it is kicked */
+  function kickStep() {
+    if (!kitty || !player || wandOn || player.inBed) return;
+    const w = player.walker;
+    if (kitty.kickBy({ x: w.x, z: w.z, heading: w.heading, speed: w.speed, airborne: player.airborne })) dismissHint();
+  }
   /** each step, once you have been moved: the treat leaves your hand at the moment the throw lets go of it */
   function treatStep(t) {
     if (!treats || !tossing) return;
@@ -1393,7 +1432,9 @@ async function start() {
   const kittyState = () => {
     const b = kitty.brain, h = kitty.headPosition();
     return { x: b.x, z: b.z, heading: b.heading, head: [h.x, h.y, h.z],
-      bowl: b.bowl ? { x: b.bowl.x, z: b.bowl.z } : null, yarn: b.yarn ? { x: b.yarn.x, y: b.yarn.y, z: b.yarn.z } : null,
+      bowl: b.bowl ? { x: b.bowl.x, z: b.bowl.z } : null,
+      yarn: b.yarn ? { x: b.yarn.x, y: b.yarn.y, z: b.yarn.z, flying: b.yarn.flying, land: b.yarn.land ? { x: b.yarn.land.x, z: b.yarn.land.z } : null } : null,   // (Day 10: where a toss lands)
+      mode: b.mode,
       player: player ? { x: player.x, z: player.z } : null,
       parrot: parrots?.bird.visible ? { x: parrots.bird.position.x, y: parrots.bird.position.y, z: parrots.bird.position.z } : null,
       friend: friend ? (() => { const h = friend.headPosition(); return { x: friend.brain.x, z: friend.brain.z, heading: friend.brain.heading, head: [h.x, h.y, h.z], mode: friend.brain.mode }; })() : null };
@@ -1493,6 +1534,7 @@ async function start() {
       const gi = garden ? garden.pick(r) : -1;
       if (gi >= 0) { tapPlot(gi); dismissHint(); return; }
       if (store && store.pick(r)) { goShop(); dismissHint(); return; }
+      if (chest && chest.pick(r)) { goChest(); dismissHint(); return; }   // Day 10: the toy chest
       const hp = house ? house.pick(r) : null;             // Day 8: your bed, her bed, Mochi's basket, the house itself
       if (hp) { tapHome(hp); dismissHint(); return; }
       if (r.intersectPlane(groundPlane, hit) && Math.abs(hit.x) < PLATE.half - 4 && Math.abs(hit.z) < PLATE.half - 4) {
@@ -1508,7 +1550,7 @@ async function start() {
         if (e.buttons || carry) return;
         const r = rayAt(e.clientX, e.clientY);
         const what = kitty.pick(r);
-        canvas.style.cursor = what === 'yarn' ? 'grab' : what || friend?.pick(r) || (atomBox && atomBox.pick(r) >= 0) || (store && store.pick(r)) || parrots?.pick(r) || (garden && garden.pick(r) >= 0) || house?.pick(r) ? 'pointer' : '';
+        canvas.style.cursor = what === 'yarn' ? 'grab' : what || friend?.pick(r) || (atomBox && atomBox.pick(r) >= 0) || (store && store.pick(r)) || chest?.pick(r) || parrots?.pick(r) || (garden && garden.pick(r) >= 0) || house?.pick(r) ? 'pointer' : '';
       });
     }
   }
@@ -1541,7 +1583,7 @@ async function start() {
       if (e.target?.closest?.('dialog, input, textarea, [contenteditable]')) return;
       e.preventDefault();
       held.add(e.code);
-      wantShop = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
+      wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
       backToHer();
       dismissHint();
     });
@@ -1601,7 +1643,7 @@ async function start() {
       stickEl.classList.add('is-held');
       audio?.unlock();
       backToHer();
-      wantShop = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
+      wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
       dismissHint();
       move(e);
       e.preventDefault();
@@ -1929,14 +1971,34 @@ async function start() {
       shop.close();
       backToHer();
     };
-    openShop = () => {
+    // Day 10: the toy chest opens the same window with only the toys in it, under its own name
+    let chestMode = false, chestPlayed = false;
+    const shopTitle = $('shop-title');
+    openChest = () => {
+      if (!chest || shop.open) return;
+      if (chest.open(kitty.t)) { audio?.unlock(); audio?.event({ type: 'chest-open' }); }
+      setTimeout(() => openShop({ chest: true }), 420);    // (the lid is up first)
+    };
+    /** a toy was picked: from the chest it hops out of it; from the shop it is tossed in beside her, as always */
+    const playToy = () => {
+      if (chestMode && chest && !wandOn) { chestPlayed = true; setTimeout(() => { kitty.play(chest.hop()); chest.close(kitty.t + 1.3); audio?.event({ type: 'chest-close', delay: 1.45 }); }, 380); }
+      else setTimeout(() => kitty.play(), 500);
+    };
+    openShop = (o = {}) => {
       if (shop.open) return;
-      shopStatus.textContent = '';
+      chestMode = !!o.chest; chestPlayed = false;
+      shop.classList.toggle('is-chest', chestMode);
+      if (shopTitle) shopTitle.textContent = chestMode ? 'Toy chest' : 'Kitty shop';
+      shopStatus.textContent = chestMode ? 'Pick a toy: it hops out of the chest' : '';
       paintShop();
       if (typeof shop.showModal === 'function') shop.showModal(); else shop.setAttribute('open', '');
       audio?.unlock();
       audio?.event({ type: 'shop-open' });
       dismissHint();
+      if (chestMode) {                                         // Day 10: the chest: its toys, the newest first
+        shopToys.scrollIntoView({ block: 'start' });
+        return;
+      }
       if (!shownNew && !care.treatsBought && jarCard) {        // Day 9: the first look inside: the treat jar is in view
         shownNew = true;
         jarCard.b.scrollIntoView({ block: 'nearest' });
@@ -1951,15 +2013,19 @@ async function start() {
       if (!card || card.dataset.item === TREAT_JAR.id) return;
       const it = itemById(card.dataset.item);
       if (wallet.isWearing(it.id)) { wallet.takeOff(it.slot); dressNow('wear'); return; }
-      if (wallet.owns(it.id)) { wallet.wear(it.id); dressNow('wear'); if (it.slot === 'toy') setTimeout(() => kitty.play(), 500); return; }
-      if (wallet.buy(it.id)) { dressNow('buy'); if (it.slot === 'toy') setTimeout(() => kitty.play(), 500); return; }
+      if (wallet.owns(it.id)) { wallet.wear(it.id); dressNow('wear'); if (it.slot === 'toy') playToy(); return; }
+      if (wallet.buy(it.id)) { dressNow('buy'); if (it.slot === 'toy') playToy(); return; }
       audio?.event({ type: 'nope' });
       const need = it.price - wallet.tokens;
       shopStatus.textContent = `${need} more coin${need === 1 ? '' : 's'} for the ${it.name.toLowerCase()}. Look after her, grow fruit, or open atom boxes.`;
     });
     $('shop-close').addEventListener('click', () => shop.close());
     shop.addEventListener('click', (e) => { if (e.target === shop) shop.close(); });
-    shop.addEventListener('close', () => { audio?.event({ type: 'shop-close' }); tokensEl.focus(); canvas.focus?.(); });
+    shop.addEventListener('close', () => {
+      audio?.event({ type: 'shop-close' }); tokensEl.focus(); canvas.focus?.();
+      if (chestMode && !chestPlayed && chest?.close(kitty.t)) audio?.event({ type: 'chest-close', delay: 0.1 });   // (nothing taken: the lid comes down)
+      chestMode = false;
+    });
     flashHint = (text, ms) => {
       clearTimeout(yarnHintTimer);
       hintEl.textContent = text;
@@ -2212,9 +2278,12 @@ async function start() {
   // hint, until the first tap that does something
   if (showUI && !demo && !short) {
     hintEl.textContent = kitty && player
-      ? (!care.treatsBought                                                 // the day's new thing (Day 9): treats
-        ? (coarse ? `Tap the ground to walk there · New: treats for the cats and the parrot! A treat jar is ${TREAT_JAR.price} coins in the shop`
-          : `Click the ground or use WASD to walk · New: treats for the cats and the parrot! A treat jar is ${TREAT_JAR.price} coins in the shop`)
+      ? (!wallet.owns(NEW_ITEM)                                             // the day's new thing (Day 10): toys
+        ? (coarse ? `Tap to walk · New: a wind-up mouse (${itemById(NEW_ITEM).price} coins), a toy chest, and run into toys to kick them!`
+          : `Click the ground or use WASD to walk · New: a wind-up mouse (${itemById(NEW_ITEM).price} coins in the shop), a toy chest by the cottage, and run into a toy to kick it!`)
+        : !care.treatsBought                                                 // Day 9: treats
+        ? (coarse ? `Tap the ground to walk there · Treats for the cats and the parrot! A treat jar is ${TREAT_JAR.price} coins in the shop`
+          : `Click the ground or use WASD to walk · Treats for the cats and the parrot! A treat jar is ${TREAT_JAR.price} coins in the shop`)
         : homeMod && !saved?.homeSeen                                        // Day 8: the home
         ? (coarse ? 'Tap the ground to walk there · New: a home for all three of you! Tap the house to go in'
           : 'Click the ground or use WASD to walk · New: a home for all three of you! Click the house to go in')
@@ -2306,7 +2375,7 @@ async function start() {
     let ks = 0;
     if (kitty && mind && player) kitty.setFriend(player.x, player.z);      // so she can come over to you
     if (wandOn && !demo) kitty.setWandTip(player.tip());                   // the line runs from the tip of your stick
-    if (kitty) ks = demo ? kitty.simulateTo(t, player || friend ? (bt) => { if (player) { syncPlayer(bt); treatStep(bt); } friend?.stepTo(bt, friendWorld); } : null) : kitty.advance(dt, camera.position);   // (Day 9: a treat leaves your hand on its very step)
+    if (kitty) ks = demo ? kitty.simulateTo(t, player || friend ? (bt) => { if (player) { syncPlayer(bt); treatStep(bt); kickStep(); } friend?.stepTo(bt, friendWorld); } : null) : kitty.advance(dt, camera.position);   // (Day 9: a treat leaves your hand on its very step)
     let fs = 0;                                            // her friend: in lockstep with her in recordings
     if (friend) fs = demo ? friend.stepTo(kitty.t, friendWorld) : friend.advance(dt, friendWorld());
     clockMs = t * 1000;
@@ -2316,13 +2385,21 @@ async function start() {
       else {
         if (!blast?.dead(kitty.t)) steerPlayer();
         player.advance(dt);
+        kickStep();                                        // Day 10: your foot meets her toy
         // close to the shop: it opens (once per visit; walk away and come back to open it again)
         if (town && shopArmed && town.atShop(player.x, player.z)) {
-          shopArmed = false; wantShop = false;
+          shopArmed = false; wantShop = false; wantChest = false;
           player.stop();
           player.faceTo(town.SHOP.x, town.SHOP.z);
           openShop();
         } else if (town && !shopArmed && town.leftShop(player.x, player.z)) shopArmed = true;
+        // Day 10: you walked up to the toy chest: its lid opens and so do your toys
+        if (chest && wantChest && chestMod.atChest(player.x, player.z)) {
+          wantChest = false;
+          player.stop();
+          player.faceTo(chestMod.CHEST.x, chestMod.CHEST.z);
+          openChest();
+        }
         // you walked up to the atom box you tapped: it opens
         if (wantBox >= 0 && atomBox) {
           const B = atomBox.box(wantBox);
@@ -2405,6 +2482,7 @@ async function start() {
       paintTreats(kitty.t);                                // Day 9
     }
     if (kitty) fx?.update(kitty.t);
+    chest?.update(kitty ? kitty.t : t);                    // Day 10: the toy chest's lid
     if (house) paintHome(kitty ? kitty.t : t, dt);       // Day 8: the roof lifts while you are inside; walls in the way fade
     world.update(t);
     world.render();

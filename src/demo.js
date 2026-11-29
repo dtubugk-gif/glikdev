@@ -8,7 +8,8 @@ export const DEMOS = ['orbit', 'reveal', 'kitty', 'kittycall', 'kittypet', 'kitt
   'atombox', 'atomhit', 'atomshow', 'friendmeet', 'friendcuddle', 'friendplay', 'friendfeed', 'friendnap', 'friendtricks',
   'parrotseed', 'gardenplant', 'gardenmutate', 'gardenpick', 'gardenshow', 'gardenposter',
   'homebed', 'homewalk', 'homebasket', 'homeposter',
-  'treatkitty', 'treatpounce', 'treatboth', 'parrottreat', 'treatposter'];
+  'treatkitty', 'treatpounce', 'treatboth', 'parrottreat', 'treatposter',
+  'windupchase', 'toychest', 'toykick', 'toyposter'];
 
 // Day 7: the garden (gardenlogic.js places it), its plots, the parrots' perch, and the ways out of their fronts
 const GF = [Math.sin(GARDEN_AT.rot), Math.cos(GARDEN_AT.rot)];            // out of the bed's front
@@ -30,7 +31,14 @@ const MUT_BOMB = byGarden(14.5, 9);                      // (on the perch's side
 const GROWN = (list) => list.map((q) => (q ? { age: 400, ...q } : null));
 
 import { GARDEN_AT, PERCH_AT, gardenFrame, plotAt, BED as GBED } from './gardenlogic.js';
-import { HOME, HER_BED_AT, OWNER_BED, BASKET, homeFrame, DOOR_OUT } from './homelogic.js';
+import { HOME, HER_BED_AT, OWNER_BED, BASKET, homeFrame, DOOR_OUT, CHEST, chestFrame } from './homelogic.js';
+
+// Day 10 (idea by @stevenfettterley6291: "Toys"): the toy scenes. WK: the kitty on the open plate in front of the start
+// view; WF: Mochi watching; the chest scene's spots in the chest's own frame (+z out of its front); the kick scene
+const WK = [4, 2], WV = [6, 30], WF = [15, 10];
+const CF = (lx, lz) => { const q = chestFrame(lx, lz); return [q.x, q.z]; };
+const CK = CF(-10, 14), CP = CF(-4.6, 5.4), CM = CF(-15.5, 5);
+const KK = [16, -9.5], KB = [0, 6], KP0 = [-12, 9.6], KP1 = [9, 3.2], KC = [33, -4];
 
 // Day 3: where the shop's doormat is, and where the kitty waits beside it (town.js works these out from SHOP)
 const SHOP_DOOR = [19.97, -21.57], SHOP_WAIT = [12.84, -23.42];
@@ -379,6 +387,37 @@ export const KITTY_DEMOS = {
     friend: { start: { x: TFB[0], z: TFB[1], heading: facing(TFB, TPB), mode: 'idle', timer: 60 }, script: [] },
     treats: true, wallet: { treats: 6 },
   },
+  // Day 10 (idea by @stevenfettterley6291: "Toys"): the wind-up mouse lands beside her and scurries off by itself; she
+  // gives chase: a pounce, a miss, a swat that sends it zipping off again. Mochi watches and hops.
+  windupchase: {
+    start: () => ({ x: WK[0], z: WK[1], heading: facing(WK, WV), mode: 'sit', timer: 60 }),
+    script: [{ t: 0.05, type: 'wear', id: 'toywindup' }, { t: 0.3, type: 'play' }],
+    viewer: () => WV,
+    friend: { start: { x: WF[0], z: WF[1], heading: facing(WF, WK), mode: 'sit', timer: 60 }, script: [] },
+  },
+  // Day 10: the toy chest by the cottage: you are at it, its lid swings up, the wind-up mouse hops out and runs off; she
+  // is after it
+  toychest: {
+    start: () => ({ x: CK[0], z: CK[1], heading: facing(CK, CF(0, 4)), mode: 'sit', timer: 60 }),
+    script: [{ t: 0.05, type: 'wear', id: 'toywindup' }, { t: 0.35, type: 'chest' }, { t: 0.95, type: 'chestplay' }],
+    viewer: () => CF(0, 40),
+    player: { start: { x: CP[0], z: CP[1], heading: facing(CP, CF(0, 0)) }, script: [{ t: 2.4, type: 'wave' }] },
+    friend: { start: { x: CM[0], z: CM[1], heading: facing(CM, CF(0, 6)), mode: 'sit', timer: 60 }, script: [] },
+  },
+  // Day 10: her ball lies there; you run straight through it and kick it; she races after it
+  toykick: {
+    start: () => ({ x: KK[0], z: KK[1], heading: facing(KK, KB), mode: 'sit', timer: 60 }),
+    script: [{ t: 0.05, type: 'wear', id: 'toyball' }, { t: 0.1, type: 'drop', x: KB[0], z: KB[1] }],
+    viewer: () => [0, 30],
+    player: { start: { x: KP0[0], z: KP0[1], heading: facing(KP0, KB) }, script: [{ t: 0.25, type: 'go', x: KP1[0], z: KP1[1] }] },
+  },
+  // Day 10: the poster: the chase, a still: the wind-up mouse running, her right behind it, Mochi following
+  toyposter: {
+    start: (...a) => KITTY_DEMOS.windupchase.start(...a),
+    script: [{ t: 0.05, type: 'wear', id: 'toywindup' }, { t: 0.3, type: 'play' }],
+    viewer: () => WV,
+    friend: { start: { x: WF[0], z: WF[1], heading: facing(WF, WK), mode: 'sit', timer: 60 }, script: [] },
+  },
   // she strolls across the plate; the camera tracks alongside
   kittywalk: {
     start: () => ({ x: -16, z: 2, heading: Math.PI / 2, mode: 'idle' }),
@@ -544,6 +583,42 @@ export function demoPose(name, t, home, kitty = null) {
   }
   if (!kitty) return null;
   const [kx, kz] = [kitty.x, kitty.z];
+  if (name === 'windupchase' || name === 'toychest' || name === 'toyposter') {
+    if (name === 'toyposter') {   // (a still: low and wide, the chase low in the picture, the title over the sky)
+      const y = kitty.yarn, mx = y ? (kx + y.x) / 2 : kx, mz = y ? (kz + y.z) / 2 : kz, tall = home.fov > 58;
+      return { position: [mx + (tall ? 0 : -5), tall ? 5.2 : 4.6, mz + (tall ? 33 : 17)], look: [mx + (tall ? 2 : -1.5), tall ? 7.4 : 4.0, mz], shift: 0 };
+    }
+    // Day 10: riding along with the chase, low and from the side the sun lights: the picture is centred between her
+    // and the toy (where a toss is going to land while it is in the air), and pulls back as they draw apart
+    const y = kitty.yarn;
+    const toy = y ? (y.flying > 0 && y.land ? [y.land.x, y.land.z] : [y.x, y.z]) : [kx, kz];
+    const span = Math.hypot(toy[0] - kx, toy[1] - kz);
+    const w = y ? Math.min(0.5, 0.25 + span / 60) : 0;
+    let tx = lerp(kx, toy[0], w), tz = lerp(kz, toy[1], w);
+    if (name !== 'windupchase') {
+      // the chest scene: it starts on the chest and you, then lets the lens go with the chase
+      const [cx, cz] = CF(5.5, 5), go = 0.35 * easeInOut((t - 2.0) / 2.0);   // (it stays on the chest and where the toy lands)
+      tx = lerp(cx, tx, go); tz = lerp(cz, tz, go);
+      // (from out on the chest's open side, low: the lid opens, the toy hops out toward us and the chase runs past)
+      const [px, pz] = CF(lerp(19, 21, go), lerp(14, 17, go));
+      return { position: [px, lerp(4.6, 4.0, go), pz], look: [tx, lerp(2.4, 2.2, go), tz], shift: 0 };
+    }
+    // the chase comes at the lens: the camera waits ahead of where the mouse runs (it heads off along -x), low down,
+    // and turns to keep the mouse and her, close behind it, in the picture (an upright Short frame stacks them in depth)
+    const k = easeInOut((t - 0.8) / 3.2);
+    const pos = [lerp(-15, -34, k), lerp(3.6, 3.1, k), lerp(14.5, 12.5, k)];
+    return { position: pos, look: [lerp(tx, toy[0], 0.35), 2.0, lerp(tz, toy[1], 0.35)], shift: 0 };
+  }
+  if (name === 'toykick' && kitty.player) {
+    // Day 10: the kick comes at the lens: the camera waits down the line of your run; you charge in, the ball shoots
+    // toward us, and she bursts in from the side after it (an upright Short frame stacks it all in depth)
+    const p = kitty.player, y = kitty.yarn || { x: KB[0], z: KB[1] };
+    const k = easeInOut((t - 0.9) / 1.6);
+    const L = [lerp(lerp(p.x, KB[0], 0.5), lerp(y.x, kx, 0.35), k), lerp(2.4, 2.0, k), lerp(lerp(p.z, KB[1], 0.5), lerp(y.z, kz, 0.35), k)];
+    // (close at first, so you are big enough as you kick; then it backs away as the ball and she come at it)
+    const dx = KC[0] - KB[0], dz = KC[1] - KB[1], dd = Math.hypot(dx, dz), back = lerp(17, 46, easeInOut((t - 1.25) / 2.6));
+    return { position: [KB[0] + (dx / dd) * back, lerp(3.0, 3.6, k), KB[1] + (dz / dd) * back], look: L, shift: 0 };
+  }
   if (name === 'kitty') {
     // a spiral down from 70 m over her to 16 m in front, eyes level with her chest; then a slow drift
     const face = home.az + 0.25;

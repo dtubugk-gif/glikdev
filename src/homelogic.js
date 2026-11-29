@@ -216,3 +216,24 @@ export const HOME_KEEP = [{ x: HOME.x, z: HOME.z, r: Math.hypot(HOUSE.ox, HOUSE.
 
 /** Day 8: bedtime. A cosy nap together pays this many coins, once everyone has been asleep this long (s). */
 export const NAP = { coins: 3, after: 6, every: 90 };
+
+// ---------------------------------------------------------------- Day 10: the toy chest outside the cottage
+// (idea by @stevenfettterley6291: "Toys"; toybox.js draws it.) In front of the cottage, to the right of its path as you
+// come out, turned a little toward the middle of the plate. Drawn x14 like the cottage.
+export const CHEST = { ...homeFrame(12.5, HOUSE.oz + 5.5), rot: HOME.rot + 0.35, scale: 14 };
+const CC = Math.cos(CHEST.rot), CS = Math.sin(CHEST.rot);
+/** a spot in the chest's own frame (+Z out of its front) → world */
+export const chestFrame = (lx, lz) => ({ x: CHEST.x + CC * lx + CS * lz, z: CHEST.z - CS * lx + CC * lz });
+/** where you stand to open it, and how near (from its middle) counts as "at the chest" */
+export const CHEST_STAND = chestFrame(0, 6.2);
+export const CHEST_NEAR = 9;
+export const atChest = (x, z) => Math.hypot(x - CHEST.x, z - CHEST.z) < CHEST_NEAR;
+/** the chest's footprint as a circle (world metres; the model is about 3.6 m by 2.6 m at x14), and a spot pushed out of
+ *  it by r: the cats and a running toy go round it, never through it */
+export const CHEST_R = 2.6;
+export function outOfChest(x, z, r = 0) {
+  const dx = x - CHEST.x, dz = z - CHEST.z, d = Math.hypot(dx, dz), R = CHEST_R + r;
+  if (d >= R) return [x, z];
+  const ux = d > 1e-4 ? dx / d : Math.sin(CHEST.rot), uz = d > 1e-4 ? dz / d : Math.cos(CHEST.rot);
+  return [CHEST.x + ux * R, CHEST.z + uz * R];
+}

@@ -453,6 +453,10 @@ html.capture-short #boom-word { display: none; }      /* filmed for a Short: the
 .shop-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .shop-sub { margin: 14px 0 8px; font: 600 14px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
 .shop-sub:first-child { margin-top: 0; }
+/* Day 10: the toy chest opens the same window with only the toys */
+.shop.is-chest #shop-treats-title, .shop.is-chest #shop-treats, .shop.is-chest #shop-outfits-title, .shop.is-chest #shop-grid { display: none; }
+.shop.is-chest #shop-toys-title { margin-top: 0; }
+.shop.is-chest .namer-sub { display: none; }
 .shop-card {
   position: relative;
   display: grid; justify-items: center; gap: 3px;

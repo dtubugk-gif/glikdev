@@ -43,22 +43,30 @@ export function skyReflections(renderer) {
  * `kitty` is createKitty()'s object: attach(bone, obj, frame), setCollar(visible), on(fn).
  */
 export async function createWardrobe(o) {
-  const [gltf, fit] = await Promise.all([
-    new GLTFLoader().loadAsync(o.glbUrl),
+  // (Day 10: a later day's toy may live in a file of its own, `file` in ITEMS: models/<file>.glb, via o.fileUrl)
+  const files = [...new Set(ITEMS.map((i) => i.file).filter(Boolean))];
+  const loader = new GLTFLoader();
+  const [gltf, fit, ...more] = await Promise.all([
+    loader.loadAsync(o.glbUrl),
     fetch(o.fitUrl).then((r) => { if (!r.ok) throw new Error(`outfits_fit.json ${r.status}`); return r.json(); }),
+    // (a later day's file that cannot load costs only its own pieces, never the whole wardrobe)
+    ...files.map((f) => loader.loadAsync(o.fileUrl ? o.fileUrl(f) : `models/${f}.glb`).catch((err) => { console.warn(`Glikdev: ${f}.glb did not load`, err); return null; })),
   ]);
+  const scenes = { outfits: gltf.scene, ...Object.fromEntries(files.map((f, k) => [f, more[k]?.scene || null]).filter(([, sc]) => sc)) };
   const aniso = Math.min(8, o.renderer?.capabilities.getMaxAnisotropy() ?? 1);
   const env = o.renderer ? skyReflections(o.renderer) : null;
   const parts = {};
   for (const it of ITEMS) {
     if (!it.node) continue;                        // (Day 4's fish on a stick has its own file: wand.js)
-    const node = gltf.scene.getObjectByName(it.node);
-    if (!node) throw new Error(`outfits.glb has no ${it.node}`);
+    const sc = scenes[it.file || 'outfits'];
+    if (!sc) continue;                             // (its own file did not load: that toy is the yarn ball for now)
+    const node = sc.getObjectByName(it.node);
+    if (!node) throw new Error(`${it.file || 'outfits'}.glb has no ${it.node}`);
     parts[it.id] = node;
   }
   const token = gltf.scene.getObjectByName('Token');
   if (!token) throw new Error('outfits.glb has no Token');
-  gltf.scene.traverse((m) => {
+  for (const sc of Object.values(scenes)) sc.traverse((m) => {
     if (!m.isMesh) return;
     m.castShadow = true; m.receiveShadow = true;
     m.frustumCulled = false;                       // they ride on bones: the rest-pose bounds do not follow

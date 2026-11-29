@@ -34,9 +34,12 @@ export const ITEMS = [
   // you cast it about for her to chase (models/wand.glb, not outfits.glb: `wand` marks it). It is bought in the
   // shop like every other toy (the owner's choice; for its first hours it was a present: see createWallet).
   { id: 'toywand', name: 'Fish on a stick', slot: 'toy', price: 12, roll: false, bounce: 0.15, wand: true, jingle: true },
+  // Day 10 (idea by @stevenfettterley6291: "Toys"): a clockwork mouse. Wound up, it scurries off on its own and she
+  // gives chase (models/toys10.glb, `file` says so; kittybrain.js WINDUP has its run)
+  { id: 'toywindup', name: 'Wind-up mouse', node: 'ToyWindup', file: 'toys10', slot: 'toy', price: 8, roll: false, bounce: 0.3, windup: true },
 ];
 /** The day's new thing: the shop shows it first among the toys, with a "New" badge, until it is yours. */
-export const NEW_ITEM = 'toywand';
+export const NEW_ITEM = 'toywindup';
 export const SLOTS = ['hat', 'face', 'neck', 'back', 'toy'];
 export const itemById = (id) => ITEMS.find((i) => i.id === id) || null;
 

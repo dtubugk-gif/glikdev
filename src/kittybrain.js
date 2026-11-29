@@ -63,6 +63,41 @@ export const WAND = { rest: 3.1,   // the line when the fish just hangs from the
   wait: 2.4,          // the game is over: this long, then the fish is reeled in
   lost: 6,            // nobody is playing with it: this long, then it is reeled in
   tease: 7.5 };        // she is this near the hanging fish: Play dangles it in front of her instead of casting it
+// Day 10 (idea by @stevenfettterley6291: "Toys"): the wind-up mouse. Wound up, it scurries off by itself on a wiggly
+// path and slows down as its spring runs out; she gives chase (she trots faster than it runs, so she catches it once
+// it slows). A swat or a kick knocks a little more run out of it.
+export const WINDUP = { run: 4.2,   // seconds a full wind lasts
+  speed: 9.5,         // top speed (m/s): she trots at 13.6, so she catches it
+  slow: 1.4,          // the last this-many seconds it slows down to a stop
+  bat: 1.7,           // a swat sets it off again for this long
+  kick: 1.3,          // ...and a kick
+  turn: 1.9,          // how hard it weaves (rad/s at the top of each wiggle)
+  wiggle: 2.6,        // how fast it weaves (rad/s of the wiggle's phase)
+  wall: 6 };          // it turns back this far inside the edge of the play area
+// Day 10: walking into a toy that lies on the floor kicks it along the way you are going
+export const KICK = { reach: 2.75,   // from your middle to the toy's middle (m): your foot meets it
+  min: 1.6,           // you must be walking at least this fast (m/s)
+  power: 1.4,         // the toy leaves at this many times your speed...
+  base: 9,            // ...plus this (m/s)
+  max: 26,            // never faster than this
+  lift: 6.5,          // a little hop off the floor (m/s up)
+  again: 0.7 };       // not twice within this many seconds
+
+/**
+ * Day 10: does your foot meet the toy? `p` = you {x, z, heading, speed, airborne}, `y` = the toy {x, z}.
+ * Returns the kick's [vx, vz] (along the way you are going, bent a little toward where the toy sits against your
+ * foot), or null: too slow, in the air, too far, or the toy is beside or behind you.
+ */
+export function kickFor(p, y) {
+  if (!p || !y || p.airborne || !(p.speed >= KICK.min)) return null;
+  const dx = y.x - p.x, dz = y.z - p.z, d = Math.hypot(dx, dz);
+  if (d > KICK.reach || d < 1e-6) return null;
+  const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+  if ((dx * fx + dz * fz) / d < 0.35) return null;       // in front of you, give or take
+  const ux = fx * 0.75 + (dx / d) * 0.25, uz = fz * 0.75 + (dz / d) * 0.25, u = Math.hypot(ux, uz);
+  const sp = Math.min(KICK.max, KICK.base + p.speed * KICK.power);
+  return [(ux / u) * sp, (uz / u) * sp];
+}
 
 const TAU = Math.PI * 2;
 const wrap = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;   // to [-pi, pi)
@@ -461,7 +496,11 @@ export function createBrain(o = {}) {
     enter('sitdown', KITTY.clips.Sit);
   }
 
-  b.play = () => {
+  /**
+   * o (Day 10, the toy chest): { from: {x, y, z}, land: {x, z} }: the toy hops out of the chest at `from` and lands at
+   * `land` (a new toss even if the toy was lying about: it is a toy just taken out). Without it, as always.
+   */
+  b.play = (o = null) => {
     if (b.yarn?.wand) {                                  // Day 4: the fish on a stick is out
       const y = b.yarn;                                  // she is close by: it is dangled in front of her; otherwise cast to her
       if (y.hang && Math.hypot(y.x - b.x, y.z - b.z) < WAND.tease) b.dangle(); else b.castNear();
@@ -472,22 +511,90 @@ export function createBrain(o = {}) {
     if (mind && d.yes && b.asking?.what === 'play') answered();
     const start = !d.yes ? 3 : d.mood === 'reluctant' ? 1 : 0;       // not keen: a short game; no: she only watches
     if (d.yes) { b.solo = false; dropAsk(); }
-    if (b.yarn && b.yarn.flying === 0) {                 // it is already on the floor: game on again
+    if (b.yarn && b.yarn.flying === 0 && !o?.from) {     // it is already on the floor: game on again
       if (!d.yes) return;
       b.yarn.rounds = start;
       emit('chirp');
+      if (b.toyWindup && !b.yarn.air) { emit('windup'); runOff(b.yarn, WINDUP.run); }   // Day 10: wound up again, and off it goes
       if (['pounce', 'bat', 'face'].includes(b.mode)) return;     // mid-game already: she just plays on
       if (lying()) { b.after = null; wake(null); }
       chaseYarn();
       return;
     }
     // the yarn is tossed in from your side and lands beside her, then rolls on
-    const land = besideHer(8, 3);
-    const from = { x: (b.viewer[0] + land.x) / 2, z: (b.viewer[1] + land.z) / 2 };
+    // (Day 10: or it hops up out of the toy chest and lands in front of it)
+    const land = o?.from ? inside({ x: o.land.x, z: o.land.z }) : besideHer(8, 3);
+    const from = o?.from ? { x: o.from.x, z: o.from.z } : { x: (b.viewer[0] + land.x) / 2, z: (b.viewer[1] + land.z) / 2 };
     const ux = land.x - from.x, uz = land.z - from.z, ud = Math.hypot(ux, uz) || 1;
-    b.yarn = { x: from.x, y: 9, z: from.z, from, land, flying: 0.75, vx: (ux / ud) * 7, vz: (uz / ud) * 7,
-      spin: 0, ax: 1, az: 0, rounds: start, rim: KITTY.roam + 8 };
+    b.yarn = { x: from.x, y: o?.from ? o.from.y : 9, z: from.z, from, land, flying: 0.75, vx: (ux / ud) * 7, vz: (uz / ud) * 7,
+      spin: 0, ax: 1, az: 0, rounds: start, rim: o?.from ? KITTY.limit : KITTY.roam + 8, wound: !!b.toyWindup && d.yes,
+      y0: o?.from ? o.from.y : 9, hop: o?.from ? 11 : 4 };
+    if (o?.from) stopChase();                              // (whatever toy she was after, this one is new)
+    if (b.yarn.wound) emit('windup');                      // Day 10: you wind it up as you toss it in
     emit('yarn', { x: land.x, z: land.z });
+  };
+
+  // ---------------------------------------------------------------- Day 10: the wind-up mouse, and kicking a toy
+  /** The wind-up mouse is on the floor: off it goes, `secs` of run in it, heading `dir` (away from her if not given). */
+  function runOff(y, secs, dir = null) {
+    if (dir == null) {                                    // away from her, give or take
+      const a = Math.atan2(y.x - b.x, y.z - b.z);
+      dir = (Math.hypot(y.x - b.x, y.z - b.z) > 0.5 ? a : b.heading) + (rand() - 0.5) * 1.4;
+    }
+    const was = y.motor > 0;
+    Object.assign(y, { motor: Math.max(y.motor || 0, secs), dir, wig: rand() * TAU, wound: false, drag: 0.5 });
+    if (!was) emit('scurry', { x: y.x, z: y.z, secs });
+  }
+  /** The toy has just come down on the floor: a wound-up mouse runs off */
+  const landed = (y) => {
+    if (y.wound && b.toyWindup) runOff(y, y.kicked ? WINDUP.kick : WINDUP.run, y.kicked ? Math.atan2(y.vx, y.vz) : null);
+    y.wound = false; y.kicked = false;
+  };
+  /** It is running: a weaving path, slower and slower as the spring runs out; it turns back from the edge. */
+  function stepMotor(y, dt) {
+    y.motor = Math.max(0, y.motor - dt);
+    y.wig += dt * WINDUP.wiggle;
+    let turn = Math.sin(y.wig) * WINDUP.turn;
+    const R = (y.rim ?? KITTY.roam + 8) - WINDUP.wall, r = Math.hypot(y.x, y.z);
+    if (r > R) {                                          // near the edge: round toward the middle
+      const back = wrap(Math.atan2(-y.x, -y.z) - y.dir);
+      turn += clamp(back, -1, 1) * 4.5;
+    }
+    y.dir = wrap(y.dir + turn * dt);
+    const sp = WINDUP.speed * clamp(y.motor / WINDUP.slow, 0, 1) ** 0.7;
+    y.vx = Math.sin(y.dir) * sp; y.vz = Math.cos(y.dir) * sp;
+    y.x += y.vx * dt; y.z += y.vz * dt;
+    if (b.collide) {                                      // not through the walls of the home: it bumps and turns
+      const [cx, cz] = b.collide(y.x, y.z, YARN.radius);
+      if (Math.hypot(cx - y.x, cz - y.z) > 1e-4) { y.x = cx; y.z = cz; y.dir = wrap(y.dir + Math.PI * (0.55 + rand() * 0.4)); emit('thud', { x: y.x, z: y.z, soft: true }); }
+    }
+    rim(y);
+    if (sp > 1e-3) { y.ax = y.vz / sp; y.az = -y.vx / sp; }
+    y.spin += (sp * dt) / YARN.radius;
+    if (y.motor === 0) { y.vx *= 0.4; y.vz *= 0.4; emit('rundown', { x: y.x, z: y.z }); }
+  }
+  /**
+   * You walked into the toy: it is kicked along (vx, vz) with a little hop. Wanting to play, she is after it.
+   * Not the fish on a stick, not while it is in the air or in your hand, and not twice in a moment.
+   */
+  b.kickAt = -1e9;
+  b.kick = (vx, vz) => {
+    const y = b.yarn;
+    if (!toyDown() || y.wand || b.t - b.kickAt < KICK.again) return false;
+    const sp = Math.hypot(vx, vz), k = sp > KICK.max ? KICK.max / sp : 1;
+    b.kickAt = b.t;
+    Object.assign(y, { air: true, vx: vx * k, vz: vz * k, vy: KICK.lift, drag: YARN.drag, rim: KITTY.limit });
+    if (b.toyWindup) { y.wound = true; y.motor = 0; y.kicked = true; }   // (it lands running: a kick knocks the spring)
+    emit('kick', { speed: sp * k, x: y.x, z: y.z });
+    const d = wants('play', true);
+    if (!d.yes) { y.rounds = Math.max(y.rounds, 3); return true; }        // she only watches it go
+    if (mind && b.asking?.what === 'play') answered();
+    y.rounds = Math.min(y.rounds, 1);                     // (a kick is a game: two more swats at least)
+    b.solo = false; dropAsk();
+    emit('chirp');
+    if (lying()) { b.after = null; wake(null); }
+    if (!['pounce', 'bat'].includes(b.mode)) chaseYarn();
+    return true;
   };
 
   // You can pick the yarn up, carry it about and throw it anywhere on the plate (main.js drags it).
@@ -516,6 +623,7 @@ export function createBrain(o = {}) {
     if (mind && d.yes && b.asking?.what === 'play') answered();
     Object.assign(y, { held: false, air: true, vx: vx * k, vz: vz * k, vy, rounds: d.yes ? 0 : 3, rim: KITTY.limit, drag: YARN.drag });
     if (y.wand) { y.idle = 0; y.line = WAND.max; }
+    if (b.toyWindup && !y.wand) { y.wound = true; y.kicked = false; emit('windup'); }   // Day 10: wound in your hand, it lands running
     emit('toss', { speed: sp * k });
     if (!d.yes) return;                                  // she watches it go
     b.solo = false;
@@ -598,6 +706,8 @@ export function createBrain(o = {}) {
   };
 
   b.walkTo = (x, z) => go({ x, z }, null, false);
+  /** filming (Day 10): her toy lies still at (x, z), her game with it over: something for you to kick */
+  b.dropToy = (x, z) => { b.yarn = { x, y: YARN.radius, z, vx: 0, vz: 0, vy: 0, spin: 0, ax: 1, az: 0, rounds: 3, flying: 0, rim: KITTY.limit }; };
   b.nap = () => { if (sitting()) { enter('liedown', 1.4); emit('sigh'); } };
   // Day 8: bedtime. You got into your bed: she goes to hers and sleeps there until you get up (b.snuggle).
   // Not while she is eating or in the middle of a game. Returns whether she is going (or already there).
@@ -842,6 +952,7 @@ export function createBrain(o = {}) {
           y.vy = 0; y.air = false;
           if (y.wand) { y.vx *= 0.4; y.vz *= 0.4; }
           if (hit > 2) emit('thud', { x: y.x, z: y.z, soft: true });
+          landed(y);                                     // (Day 10: a wound-up mouse runs off)
           const busy = ['pounce', 'bat', 'face'].includes(b.mode) || b.goal === 'yarn';
           if (!busy && y.rounds < 3) { emit('chirp'); chaseYarn(); }
         }
@@ -853,15 +964,17 @@ export function createBrain(o = {}) {
       const k = 1 - y.flying / 0.75;
       y.x = y.from.x + (y.land.x - y.from.x) * k;
       y.z = y.from.z + (y.land.z - y.from.z) * k;
-      y.y = YARN.radius + 9 * (1 - k) * (1 - k) + 4 * k * (1 - k);
+      y.y = YARN.radius + (y.y0 ?? 9) * (1 - k) * (1 - k) + (y.hop ?? 4) * k * (1 - k);
       y.spin += dt * 9;
       if (y.flying === 0) {
         y.y = YARN.radius;
         emit('thud', { x: y.x, z: y.z });
+        landed(y);
         if (y.rounds < 3) { emit('chirp'); chaseYarn(); }           // a toss at dinner: the food can wait
       }
       return;
     }
+    if (y.motor > 0) { stepMotor(y, dt); return; }       // Day 10: the wind-up mouse runs by itself
     const v = Math.hypot(y.vx, y.vz);
     if (v > 0) {
       const nv = Math.max(0, v - (YARN.decel + (y.drag || 0) * v) * dt);
@@ -1032,7 +1145,12 @@ export function createBrain(o = {}) {
             enter('eat', EAT.seconds * Math.max(1, b.bowl.left) / 3);   // as long as the food left lasts
             b.eatStart = b.t; b.bowl.bites = 0; emit('eat');
           }
-          else if (f.then === 'pounce') { enter('pounce', KITTY.clips.Pounce); emit('wiggle'); }
+          else if (f.then === 'pounce') {
+            // (Day 10: the leap is as long as it needs to be, so a toy close by is not jumped clean over; from where she
+            // usually stops it is her full pounce, as before)
+            if (b.yarn) b.pounceLen = clamp(Math.hypot(b.yarn.x - b.x, b.yarn.z - b.z) - KITTY.mouth, 1.2, KITTY.pounce);
+            enter('pounce', KITTY.clips.Pounce); emit('wiggle');
+          }
           else if (f.then === 'swipe') { enter('bat', KITTY.clips.Bat); b.batted = false; }
           else if (f.then === 'nap') { b.after = 'nap'; enter('sitdown', KITTY.clips.Sit); }
           else enter('sitdown', KITTY.clips.Sit);
@@ -1061,7 +1179,7 @@ export function createBrain(o = {}) {
         const j0 = 0.55 * KITTY.clips.Pounce, j1 = 0.86 * KITTY.clips.Pounce;
         if (u >= j0 && u - dt < j0) emit('leap');
         if (u > j0 && u < j1) {
-          const v = (b.snackPounce && b.pounceLen != null ? b.pounceLen : KITTY.pounce) / (j1 - j0);
+          const v = (b.pounceLen != null ? b.pounceLen : KITTY.pounce) / (j1 - j0);
           b.x += Math.sin(b.heading) * v * dt; b.z += Math.cos(b.heading) * v * dt;
         }
         if (u >= j1 && u - dt < j1) emit('land');
@@ -1071,6 +1189,7 @@ export function createBrain(o = {}) {
           break;
         }
         if (b.timer <= 0) {
+          b.pounceLen = null;
           const y = b.yarn;
           const [fx, fz] = fwd();
           const near = y && !y.air && Math.hypot(y.x - (b.x + fx * KITTY.mouth), y.z - (b.z + fz * KITTY.mouth)) < 4.5;
@@ -1096,6 +1215,7 @@ export function createBrain(o = {}) {
           const sp = y.rounds < 3 ? 8 + rand() * 3 : 5;
           y.vx = Math.sin(a) * sp; y.vz = Math.cos(a) * sp;
           if (y.hang) { y.vx *= 1.6; y.vz *= 1.6; }         // on the end of your rod: it swings away and back
+          if (b.toyWindup && !y.wand) runOff(y, WINDUP.bat, a);   // Day 10: the swat knocks the mouse's spring: off it zips
           emit('swat', b.solo ? { round: y.rounds, solo: true } : { round: y.rounds });
           emit(y.rounds < 3 ? 'chirp' : 'trill');
         }

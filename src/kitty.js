@@ -9,9 +9,11 @@
 // then finish(viewer, steps) once the camera is placed (head turn + effects).
 import * as THREE from '../vendor/three/three.module.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
-import { createBrain, KITTY, STEP, YARN } from './kittybrain.js';
+import { createBrain, KITTY, STEP, YARN, kickFor } from './kittybrain.js';
 
 const FADE = 0.28;                 // seconds of crossfade between clips (a clip may ask for its own)
+// Day 10: the axes the wind-up mouse's parts turn about, in their own frames (three.js, Y up: Blender's Z is Y here)
+const WINDUP_AXES = { key: new THREE.Vector3(0, 1, 0), tail: new THREE.Vector3(0, 1, 0), wheel: new THREE.Vector3(1, 0, 0) };
 const LIFT = 0.0008;               // the paw pads' depth below the toe joints at real size (m)
 const LOOK = { idle: 1, sit: 1, face: 0.8, sitdown: 0.45, meow: 0.35, purr: 0.2, standup: 0.3, groom: 0.1,
   trot: 0.35, walk: 0.25, run: 0.15, pounce: 0.6, bat: 0.5, stretch: 0 };
@@ -311,7 +313,7 @@ export async function createKitty(o) {
   let brain, mixer, actions, cur, curKey, heartLog, callLog, bowlLog, scriptAt, look, lastSpin, homeHooks = null;
   let bed = null;                                // Day 3: her bed (town.js BED_SPOT), so she stands and lies ON its cushion
   // Day 3: the toy that is out (it takes the yarn's place): does it roll, how well does it bounce
-  const toy = { roll: true, bounce: undefined, yaw: 0 };
+  const toy = { roll: true, bounce: undefined, yaw: 0, windup: false, key: null, tail: null, wheels: [], keyA: 0, base: null };
   let wandOn = false, wandTip = null;            // Day 4: the fish on a stick is out; where the stick's tip is
   const UP = new THREE.Vector3(0, 1, 0);
   const listeners = [];
@@ -329,12 +331,13 @@ export async function createKitty(o) {
     // a recording starts her mind afresh every time it starts over (o.mind is then a function that makes one)
     brain = createBrain({ ...startOpts, mind: typeof o.mind === 'function' ? o.mind() : o.mind || null });
     brain.toyBounce = toy.bounce;
+    brain.toyWindup = toy.windup;
     brain.bed = bed;
     if (homeHooks) Object.assign(brain, homeHooks);       // Day 8: the way round the house (kept over a restart)
     brain.wandTip = wandTip;
     if (wandOn) brain.setWand(true);
     newMixer();
-    heartLog = []; callLog = null; bowlLog = null; scriptAt = 0; lastSpin = 0;
+    heartLog = []; callLog = null; bowlLog = null; scriptAt = 0; lastSpin = 0; toy.keyA = 0;
     look = { yaw: 0, pitch: 0, w: 0 };
     yq.identity();
     play(brain.anim(), true);
@@ -444,6 +447,7 @@ export async function createKitty(o) {
         else if (s.type === 'cast') brain.cast(s.x, s.z);
         else if (s.type === 'castnear') brain.castNear();
         else if (s.type === 'dangle') brain.dangle();
+        else if (s.type === 'drop') brain.dropToy(s.x, s.z);                            // Day 10: a toy lying there to kick
         else emitOut({ t: brain.t, type: 'script', what: s });   // not hers: for whoever is listening (Day 3: 'wear')
       }
     }
@@ -465,8 +469,24 @@ export async function createKitty(o) {
         else if (y.held && Math.hypot(y.hx - y.x, y.hz - y.z) > 0.05) toy.yaw = Math.atan2(y.hx - y.x, y.hz - y.z);
         yq.setFromAxisAngle(UP, toy.yaw + 0.22 * Math.sin(y.spin * 0.9) * Math.min(1, v / 3));
       } else if (d) { axis.set(y.ax, 0, y.az).normalize(); dq.setFromAxisAngle(axis, d); yq.premultiply(dq); }
+      if (toy.windup) windupParts(y, d);
     }
     for (const e of brain.drain()) onEvent(e);
+  }
+
+  // Day 10: the wind-up mouse's moving parts. Its key unwinds while it runs (and spins the other way while it is
+  // being wound: in the air on its way in, or in your hand); its tail wags; its wheels turn with the distance run.
+  // (All from her clock and the toy's own state, so recordings stay frame-exact.)
+  function windupParts(y, dist) {
+    const run = y.motor > 0 ? Math.min(1, y.motor / 1.2) : 0;
+    const winding = !run && (y.wound || y.held) && (y.flying > 0 || y.air || y.held);
+    toy.keyA += STEP * (run ? 11 * (0.35 + 0.65 * run) : winding ? -16 : 0);
+    const b0 = toy.base;
+    if (toy.key) toy.key.quaternion.copy(b0.key).multiply(dq.setFromAxisAngle(WINDUP_AXES.key, toy.keyA));
+    if (toy.tail) toy.tail.quaternion.copy(b0.tail).multiply(dq.setFromAxisAngle(WINDUP_AXES.tail, (run ? 0.55 : 0.12) * Math.sin(brain.t * (run ? 19 : 3.1))));
+    // (spin = distance / the yarn's radius, 3.4 cm; a wheel of r mm turns 34/r times as far; positive x rolls her forward)
+    toy.wheels.forEach((w, k) => w.quaternion.copy(b0.wheels[k]).multiply(dq.setFromAxisAngle(WINDUP_AXES.wheel, y.spin * (/_F$/.test(w.name) ? 34 / 5.5 : 34 / 9))));
+    dq.identity();
   }
 
   // head and neck turn toward what she is interested in: the bowl or the yarn when she is after them,
@@ -662,7 +682,12 @@ export async function createKitty(o) {
     setHome(hooks) { homeHooks = hooks; Object.assign(brain, hooks || { route: null, collide: null, keep: null }); },
     /** Day 3: where you are standing, so she can come over to you of her own accord */
     setFriend(x, z) { brain.friend = [x, z]; },
-    play() { brain.play(); },
+    /** (Day 10: o = { from, land }: the toy hops out of the toy chest) */
+    play(o) { brain.play(o); },
+    /** Day 10: you walked into her toy: it is kicked along (vx, vz) m/s; false when it could not be */
+    kick(vx, vz) { return brain.kick(vx, vz); },
+    /** Day 10: you, walking {x, z, heading, speed, airborne}: if your foot meets her toy on the floor, it is kicked */
+    kickBy(p) { const y = brain.yarn; const k = y && !y.wand && kickFor(p, y); return k ? brain.kick(k[0], k[1]) : false; },
     /** Day 4: the fish on a stick. setWand: it comes out or is put away; setWandTip: where the stick's tip is now. */
     setWand(on) { wandOn = !!on; brain.setWand(wandOn); },
     setWandTip(p) { wandTip = p; brain.wandTip = p; },
@@ -699,7 +724,19 @@ export async function createKitty(o) {
       toy.roll = obj ? cfg.roll !== false : true;
       toy.bounce = obj ? cfg.bounce : undefined;
       toy.wand = !!(obj && cfg.wand);                // the fish on a stick is drawn by wand.js: no blob under it up in the air
+      // Day 10: the wind-up mouse: its key, tail and wheels move (their rest poses are kept to turn them from)
+      toy.windup = !!(obj && cfg.windup);
+      toy.key = toy.windup ? obj.getObjectByName('WindupKey') : null;
+      toy.tail = toy.windup ? obj.getObjectByName('WindupTail') : null;
+      toy.wheels = [];
+      if (toy.windup) obj.traverse((m) => { if (/^WindupWheel/.test(m.name)) toy.wheels.push(m); });
+      if (toy.windup) {
+        obj.userData.rest ??= { key: toy.key?.quaternion.clone(), tail: toy.tail?.quaternion.clone(), wheels: toy.wheels.map((w) => w.quaternion.clone()) };
+        toy.base = obj.userData.rest;
+      }
       brain.toyBounce = toy.bounce;
+      brain.toyWindup = toy.windup;
+      if (!toy.windup && brain.yarn) { brain.yarn.motor = 0; brain.yarn.wound = false; }
     },
     /** her own collar and bell (the ginger kitty's): hidden under a bow tie or a scarf */
     setCollar(visible) {
