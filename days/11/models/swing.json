@@ -1,0 +1,316 @@
+{
+ "units": "metres, real cat-world size; positions and sizes are in Blender axes X, Y, Z = three.js X, -Z, Y (the ...Three entries are already three.js x, y, z)",
+ "front": "Blender -Y = three.js +Z (the same as the perch)",
+ "scale": 14,
+ "nodes": [
+  "SwingStand",
+  "SwingPivot",
+  "SwingSeat",
+  "Bell",
+  "BellClapper",
+  "SwingGrip",
+  "BellPeck"
+ ],
+ "tree": "SwingStand > SwingPivot > [SwingSeat, Bell > BellClapper, SwingGrip, BellPeck]",
+ "bytes": 1440120,
+ "pivot": [
+  0.0,
+  0.0,
+  0.643
+ ],
+ "pivotThree": [
+  0.0,
+  0.643,
+  -0.0
+ ],
+ "grip": [
+  0.0,
+  0.0,
+  0.41
+ ],
+ "gripThree": [
+  0.0,
+  0.41,
+  -0.0
+ ],
+ "gripLength": 0.233,
+ "gripLocal": [
+  0.0,
+  0.0,
+  -0.233
+ ],
+ "bellPeck": [
+  0.0504,
+  -0.0585,
+  -0.147
+ ],
+ "bellPeckThree": [
+  0.0504,
+  -0.147,
+  0.0585
+ ],
+ "bellPeckFromGrip": [
+  0.0504,
+  -0.0585,
+  0.086
+ ],
+ "bellPeckFromGripThree": [
+  0.0504,
+  0.086,
+  0.0585
+ ],
+ "bellPeckNormal": [
+  -0.6428,
+  0.766,
+  0.0
+ ],
+ "bellHang": [
+  0.06,
+  -0.07,
+  -0.109
+ ],
+ "bellHeight": 0.042,
+ "bellLipRadius": 0.0185,
+ "clapperLength": 0.039,
+ "clapperHitRad": 0.3256,
+ "barRadius": 0.009,
+ "barAxis": "x",
+ "dowelHalfLength": 0.11,
+ "dowelTopZ": 0.41,
+ "hoopInnerDiameter": 0.21,
+ "swing": {
+  "axis": "SwingPivot.rotation.x (local X; the same axis and sign in Blender and in three.js)",
+  "positive": "a positive turn carries the dowel and the bird toward Blender +Y (the back; three.js -Z)",
+  "askedRad": 0.55,
+  "safeRad": 1.2,
+  "safePositiveRad": 1.2,
+  "safeNegativeRad": -1.2,
+  "note": "checked every 0.01 rad up to 1.2: nothing that swings (seat, bell, clapper) cuts the stand or comes within 4 mm of the ground",
+  "withParrot": {
+   "safePositiveRad": 1.2,
+   "safeNegativeRad": -1.2,
+   "perchClipTouchingTriangles": 0,
+   "note": "the parrot in its Perch clip on SwingGrip: nothing but its toes on the dowel touches the swing; swung with it, nothing cuts the stand or the ground"
+  }
+ },
+ "objects": {
+  "SwingStand": {
+   "parent": null,
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "positionThree": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "world": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "size": [
+    0.414,
+    0.3432,
+    0.737
+   ],
+   "min": [
+    -0.207,
+    -0.1716,
+    0.0
+   ],
+   "max": [
+    0.207,
+    0.1716,
+    0.737
+   ],
+   "triangles": 13660,
+   "materials": [
+    "M_Swing"
+   ]
+  },
+  "SwingPivot": {
+   "parent": "SwingStand",
+   "position": [
+    0.0,
+    0.0,
+    0.643
+   ],
+   "positionThree": [
+    0.0,
+    0.643,
+    -0.0
+   ],
+   "world": [
+    0.0,
+    0.0,
+    0.643
+   ],
+   "turn": "about local X to swing; nothing else is rotated at rest"
+  },
+  "SwingSeat": {
+   "parent": "SwingPivot",
+   "position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "positionThree": [
+    0.0,
+    0.0,
+    -0.0
+   ],
+   "world": [
+    0.0,
+    0.0,
+    0.643
+   ],
+   "size": [
+    0.2469,
+    0.0911,
+    0.2936
+   ],
+   "min": [
+    -0.1234,
+    -0.0761,
+    0.3513
+   ],
+   "max": [
+    0.1234,
+    0.015,
+    0.6449
+   ],
+   "triangles": 8800,
+   "materials": [
+    "M_Swing"
+   ]
+  },
+  "Bell": {
+   "parent": "SwingPivot",
+   "position": [
+    0.06,
+    -0.07,
+    -0.109
+   ],
+   "positionThree": [
+    0.06,
+    -0.109,
+    0.07
+   ],
+   "world": [
+    0.06,
+    -0.07,
+    0.534
+   ],
+   "size": [
+    0.0378,
+    0.0378,
+    0.0553
+   ],
+   "min": [
+    0.0411,
+    -0.0889,
+    0.48
+   ],
+   "max": [
+    0.0789,
+    -0.0511,
+    0.5353
+   ],
+   "triangles": 3024,
+   "materials": [
+    "M_Swing"
+   ],
+   "note": "origin = the screw eye it hangs from: tip it a little about local X or Z to ring it"
+  },
+  "BellClapper": {
+   "parent": "Bell",
+   "position": [
+    0.0,
+    0.0,
+    -0.0165
+   ],
+   "positionThree": [
+    0.0,
+    -0.0165,
+    -0.0
+   ],
+   "world": [
+    0.06,
+    -0.07,
+    0.5175
+   ],
+   "size": [
+    0.0091,
+    0.0089,
+    0.045
+   ],
+   "min": [
+    0.0554,
+    -0.0744,
+    0.4729
+   ],
+   "max": [
+    0.0646,
+    -0.0656,
+    0.5179
+   ],
+   "triangles": 456,
+   "materials": [
+    "M_Swing"
+   ],
+   "note": "origin = its hang point inside the bell; swing it about local X (or Z in three.js): it reaches the bell's wall at clapperHitRad"
+  },
+  "SwingGrip": {
+   "parent": "SwingPivot",
+   "position": [
+    0.0,
+    0.0,
+    -0.233
+   ],
+   "positionThree": [
+    0.0,
+    -0.233,
+    -0.0
+   ],
+   "world": [
+    0.0,
+    0.0,
+    0.41
+   ],
+   "note": "the parrot's origin goes here (top of the dowel, in the middle), facing Blender -Y; like PerchGrip"
+  },
+  "BellPeck": {
+   "parent": "SwingPivot",
+   "position": [
+    0.0504,
+    -0.0585,
+    -0.147
+   ],
+   "positionThree": [
+    0.0504,
+    -0.147,
+    0.0585
+   ],
+   "world": [
+    0.0504,
+    -0.0585,
+    0.496
+   ],
+   "note": "the spot on the bell's skirt the beak taps (parrot clip Peck at parrot.json peckHit)"
+  }
+ },
+ "triangles": {
+  "SwingStand": 13660,
+  "SwingSeat": 8800,
+  "Bell": 3024,
+  "BellClapper": 456,
+  "all": 25940
+ },
+ "materials": [
+  "M_Swing"
+ ],
+ "textures": "one 1024 set (base colour with soft shadow baked in, roughness + metalness, normal), WebP, embedded"
+}
