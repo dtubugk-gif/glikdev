@@ -8,12 +8,16 @@
   "TakeOff": 0.6,
   "Fly": 0.4,
   "Glide": 1.2,
-  "Land": 0.7
+  "Land": 0.7,
+  "Flit": 0.8,
+  "Ride": 2.0,
+  "Peck": 0.7
  },
  "loops": [
   "Perch",
   "Fly",
-  "Glide"
+  "Glide",
+  "Ride"
  ],
  "fps": 30,
  "dropRelease": 0.45,
@@ -21,6 +25,44 @@
  "landFeetOnGripFrom": 0.2667,
  "takeOffLift": 0.02,
  "takeOffLeave": 0.2,
+ "flitLeave": 0.2,
+ "flitTouch": 0.6,
+ "peckHit": 0.3,
+ "peck": {
+  "beakPoint": "the front of the upper beak's curve (the most forward point of the beak, 15 mm above its hook tip): not SeedSocket",
+  "beakPointRest": [
+   0.0,
+   0.0899,
+   0.0763
+  ],
+  "target": [
+   0.0504,
+   0.086,
+   0.0585
+  ],
+  "atHit": [
+   0.0504,
+   0.086,
+   0.0585
+  ],
+  "errorMm": 0.0,
+  "socketAtHit": [
+   0.0448,
+   0.0711,
+   0.0507
+  ],
+  "note": "three.js x, y, z in the parrot's own space (origin on SwingGrip, facing +Z); target = swing.json bellPeckFromGripThree. Starts and ends in Perch's first pose, folded wings only."
+ },
+ "flit": {
+  "note": "in place: starts and ends in Perch's first pose with the wings folded; the spread wings show from about 0.05 to 0.70 s, so give Flit the whole weight while it plays (do not cross-fade it with a folded-wing clip in that window)",
+  "wingsOpenFrom": 0.05,
+  "wingsOpenTo": 0.7,
+  "feetReachAhead": [
+   0.0,
+   0.011,
+   0.02
+  ]
+ },
  "socket": "SeedSocket",
  "socketRest": [
   0.0,
@@ -184,7 +226,7 @@
   "eyes": 680,
   "all": 11039
  },
- "glbBytes": 1918540,
+ "glbBytes": 2157996,
  "feet": {
   "Perch": {
    "maxFootErrorMm": 0.0,
@@ -224,6 +266,21 @@
   "Land": {
    "maxFootErrorMm": 70.63,
    "startMm": 70.63,
+   "endMm": 0.0
+  },
+  "Flit": {
+   "maxFootErrorMm": 54.574,
+   "startMm": 0.0,
+   "endMm": 0.0
+  },
+  "Ride": {
+   "maxFootErrorMm": 0.0,
+   "startMm": 0.0,
+   "endMm": 0.0
+  },
+  "Peck": {
+   "maxFootErrorMm": 4.98,
+   "startMm": 0.0,
    "endMm": 0.0
   }
  }

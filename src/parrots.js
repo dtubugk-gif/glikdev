@@ -8,9 +8,14 @@
 // models/perch.glb (art/day07/build_perch.py: `PerchGrip` on the top bar). The seed packets are in garden.glb.
 // Everything that moves is a pure function of the clock (parrotPose, packetPose), so recordings come out the same
 // every time; the clips are not played, they are SET to the time the pose asks for.
+//
+// Day 11 (idea by @elenaabrosimova1968: "MORE toys"): the swing (swinglogic.js plans a ride, swing.js draws the stand).
+// While it waits with your seed, it can flit across onto the swing (rideSwing): it hooks your packet over the perch's
+// bar first, rides and pumps the swing, pecks the bell, squawks, and flits back to take the packet up again.
 import * as THREE from '../vendor/three/three.module.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 import { skyReflections } from './outfits.js';
+import { planRide, ridePhase, onSwing, flitK, RIDE, RIDE_CLIPS, setRideClips } from './swinglogic.js';
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const smooth = (k) => { k = clamp01(k); return k * k * (3 - 2 * k); };
@@ -28,6 +33,9 @@ export function setParrotInfo(info) {
   if (!info || typeof info !== 'object') return;
   if (info.clips) for (const [k, v] of Object.entries(info.clips)) if (Number.isFinite(v) && v > 0) INFO.clips[k] = v;
   for (const k of ['scale', 'dropRelease', 'landTouch', 'takeOffLift']) if (Number.isFinite(info[k])) INFO[k] = info[k];
+  setRideClips(info);                                        // (Day 11: Flit / Ride / Peck and their beats)
+  const fw = info.flit;
+  if (fw && Number.isFinite(fw.wingsOpenFrom) && Number.isFinite(fw.wingsOpenTo) && fw.wingsOpenTo > fw.wingsOpenFrom) { FLIT_WINGS[0] = fw.wingsOpenFrom; FLIT_WINGS[1] = fw.wingsOpenTo; }
 }
 
 /** A visit's timing (seconds): flying in, how often it squawks while it waits, the little pause before it leaves. */
@@ -81,6 +89,60 @@ export function leaveTimes(v) {
   return { hop, off, gone: off + INFO.clips.TakeOff + FLIGHT.outFor };
 }
 
+/**
+ * Day 11: the bird during a ride (null when it is not riding at t). `v.swingAt(t)` = where the swing's grip is and how
+ * far the ring is turned (a pure function of the clock, from swing.js).
+ */
+/** Flit's spread wings show between these clip times (parrot.json flitWings): it is blended only outside them */
+export const FLIT_WINGS = [0.05, 0.7];
+function ridePose(v, t) {
+  const r = v.ride, phase = ridePhase(r, t);
+  if (!phase || !v.swingAt) return null;
+  const C = RIDE_CLIPS, G = v.G, S = v.swingAt(t);
+  const travel = Math.atan2(S.pos[0] - G[0], S.pos[2] - G[2]);
+  let pos, heading = v.face, pitch = 0, clips;
+  const fade = (s, L) => Math.min(smooth(s / 0.1), 1 - smooth((s - (L - 0.12)) / 0.12));
+  if (phase === 'flit-on' || phase === 'flit-back') {
+    const { from, k } = flitK(r, t);
+    const a = from === 'perch' ? G : S.pos, b = from === 'perch' ? S.pos : G;
+    const e = smooth(k), hop = 4 * k * (1 - k) * RIDE.arc;
+    pos = [lerp(a[0], b[0], e), lerp(a[1], b[1], e) + hop, lerp(a[2], b[2], e)];
+    // it turns toward where it is going as it springs, and back to the front as it lands
+    const s0 = from === 'perch' ? r.flit1 : r.flit2, sF = t - s0;
+    const turn = Math.sin(Math.PI * clamp01(sF / (C.flitTouch + 0.12))) * 0.62;
+    const dir = from === 'perch' ? travel : travel + Math.PI;
+    heading = v.face + wrap(dir - v.face) * turn;
+    pitch = from === 'perch' ? S.pitch * 0.8 * smooth(k) : S.pitch * 0.8 * (1 - smooth(k));
+    // (blend into the hop only while its wings are still folded: the spread pair shows from FLIT_WINGS[0])
+    const w = smooth(sF / FLIT_WINGS[0]), loop = (t - perchedAt(v)) % INFO.clips.Perch;   // (the perch loop runs on underneath)
+    clips = [[from === 'perch' ? 'Perch' : 'Ride', from === 'perch' ? loop : (t - r.land) % C.Ride, 1 - w], ['Flit', Math.min(sF, C.Flit - 1e-3), w]];
+    if (from === 'swing' && t >= r.back) {                     // back on its perch: the hop settles into the perch loop
+      const u = smooth((sF - FLIT_WINGS[1]) / Math.max(0.02, C.Flit - FLIT_WINGS[1]));   // (once its wings are folded again)
+      clips = [['Flit', Math.min(sF, C.Flit - 1e-3), 1 - u], ['Perch', loop, u]];
+      pos = [...G]; heading = v.face; pitch = 0;
+    }
+  } else {
+    // on the swing: it holds the bar, so it turns with the ring (a little less: its legs take some of it), riding
+    pos = S.pos;
+    pitch = S.pitch * 0.8;
+    const s = t - r.land;
+    const f = C.flitTouch + s;                                 // (the hop's clip runs on to its end, its wings folding)
+    const settle = smooth((f - FLIT_WINGS[1]) / Math.max(0.02, C.Flit - FLIT_WINGS[1]));
+    clips = s < C.Flit - C.flitTouch ? [['Flit', Math.min(C.flitTouch + s, C.Flit - 1e-3), 1 - settle], ['Ride', s % C.Ride, settle]] : [['Ride', s % C.Ride, 1]];
+    const shot = (name, at) => {
+      const q = t - at, L = C[name] ?? INFO.clips[name];
+      if (q < 0 || q >= L) return false;
+      const w = fade(q, L);
+      for (const c of clips) c[2] *= 1 - w;
+      clips.push([name, q, w]);
+      return true;
+    };
+    for (const h of r.pecks) if (shot('Peck', h - C.peckHit)) break;
+    shot('Squawk', r.squawk);
+  }
+  return { pos, heading, bank: 0, pitch, clips, phase: phase === 'ride' ? 'ride' : 'flit' };
+}
+
 function pathAt(v, u, inbound) {
   const [a, b, c, d] = inbound ? [v.S, v.C1, v.C2, v.L0] : [v.O1, v.O1, v.O2, v.E];
   return [bez(a[0], b[0], c[0], d[0], u), bez(a[1], b[1], c[1], d[1], u), bez(a[2], b[2], c[2], d[2], u)];
@@ -126,6 +188,9 @@ export function parrotPose(v, t) {
     const w = smooth(b / 0.15);
     clips = [['Glide', a % C.Glide, 1 - w], ['Land', Math.min(b, C.Land - 1e-3), w]];
     phase = 'land';
+  } else if ((!lv || t < lv.off) && v.ride && ridePhase(v.ride, t)) {
+    // Day 11: on its swing, or flitting to or from it (it only goes while it waits: before give/treat)
+    ({ pos, heading, bank, pitch, clips, phase } = ridePose(v, t));
   } else if (!lv || t < lv.off) {
     pos = [...v.G];
     const p = a - P0;
@@ -142,7 +207,9 @@ export function parrotPose(v, t) {
     };
     if (v.giveAt == null || t < v.giveAt) {
       const s = p - FLIGHT.squawkFirst;
-      if (s >= 0) shot('Squawk', perchedAt(v) + FLIGHT.squawkFirst + Math.floor(s / FLIGHT.squawkEvery) * FLIGHT.squawkEvery);
+      const at = perchedAt(v) + FLIGHT.squawkFirst + Math.floor(s / FLIGHT.squawkEvery) * FLIGHT.squawkEvery;
+      // (Day 11: no squawk that would have started during a ride: it would jump in half way when the ride ends)
+      if (s >= 0 && !(v.ride && at < v.ride.end + 0.3)) shot('Squawk', at);
     } else if (v.treat) {
       // Day 9: drop the packet, catch the cookie, gobble it (the squawk clip is its chomping), drop the bonus, hop off
       const tr = v.treat;
@@ -173,7 +240,9 @@ export function parrotPose(v, t) {
   } else return null;
   const flapping = clips.some(([n, , w]) => (n === 'Fly' || n === 'TakeOff') && w > 0.5);
   // Day 9: which packet is in its beak (its own, then the bonus as it comes to drop it), and the cookie while it eats
-  let beakSeed = beak ? v.seed : null, cookie = null;
+  let beakSeed = beak ? v.seed : null, cookie = null, hooked = null;
+  // Day 11: while it rides, your packet hangs on the perch's bar, hooked over it, where the bird left it
+  if (beakSeed && v.ride && t >= v.ride.leave1 && t < v.ride.back) { hooked = beakSeed; beakSeed = null; }
   if (v.treat) {
     const tr = v.treat;
     if (t >= tr.bonusAt - 0.3 && t < tr.bonusAt + INFO.dropRelease) beakSeed = tr.bonus;
@@ -182,8 +251,10 @@ export function parrotPose(v, t) {
       cookie = { bites: TREAT_EAT.bites.filter((b) => e >= b).length };
     }
   }
-  return { pos, heading, bank, pitch, clips, phase, beak: !!beakSeed, beakSeed, cookie, flapping };
+  return { pos, heading, bank, pitch, clips, phase, beak: !!beakSeed, beakSeed, cookie, flapping, hooked };
 }
+/** Day 11: is it riding (or flitting to or from) its swing at t? */
+export const riding = (v, t) => !!v?.ride && t >= v.ride.at && t < v.ride.end;
 
 /** The seed packet once it has left the beak: it falls, bounces and lies there (until it is picked up). */
 export const PACKET = { fall: 0.5, bounce: 0.3, lie: 0.05, inBeak: 0.72, onGround: 1.35 };   // (sizes: small in the beak, big enough to spot on the ground)
@@ -279,6 +350,7 @@ export async function createParrots(o) {
 
   let visit = null, visits = 0, events = [];
   let cookie = null, cookieScale = 1;                          // Day 9: the seed cookie, in its beak while it eats
+  let swing = null;                                            // Day 11: the swing beside the perch (swing.js), once it is in
   const sock = new THREE.Vector3(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), m4 = new THREE.Matrix4(), tmp = new THREE.Vector3();
   const box = new THREE.Box3(), hitP = new THREE.Vector3();
   const pickBox = new THREE.Box3(new THREE.Vector3(-2.6, -0.5, -2.6), new THREE.Vector3(2.6, 3.6, 2.6));
@@ -331,8 +403,27 @@ export async function createParrots(o) {
   return {
     perch, grip, dropSpot,
     get visit() { return visit; },
-    /** when the bird now visiting sat down on the bar (Infinity: none is there) */
-    get perchedAt() { return visit ? perchedAt(visit) : Infinity; },
+    /** when the bird now visiting sat down on the bar (Infinity: none is there); Day 11: or came back from its swing */
+    get perchedAt() { return visit ? Math.max(perchedAt(visit), visit.ride ? visit.ride.end : -Infinity) : Infinity; },
+    /** Day 11: the swing beside the perch (swing.js): it can ride it now */
+    setSwing(s) { swing = s; },
+    /** Day 11: is the bird on its swing (or hopping to or from it) at t? how many rides this visit? */
+    riding: (t) => riding(visit, t),
+    get rides() { return visit?.rides || 0; },
+    /**
+     * Day 11: it waits on its perch with your seed: it flits onto the swing for a ride (it hooks the packet over the
+     * perch's bar first, and takes it up again when it is back). False when it is not sitting there waiting.
+     */
+    rideSwing(t) {
+      if (!swing || !visit || visit.giveAt != null || t < perchedAt(visit) || riding(visit, t)) return false;
+      const r = planRide(t);
+      visit.ride = r;
+      visit.rides = (visit.rides || 0) + 1;
+      visit.swingAt = (tt) => swing.gripPose(tt);
+      swing.ride(r);
+      events.push({ type: 'parrot-ride', t, first: visit.rides === 1 });
+      return r;
+    },
     bird,
     get count() { return visits; },
     /** a parrot sets off (it reaches the perch FLIGHT.inFor + Land seconds later); false while one is here */
@@ -344,10 +435,10 @@ export async function createParrots(o) {
       return true;
     },
     /** it is on the perch with a seed for you (and you may ask for it) */
-    waiting: (t) => !!visit && visit.giveAt == null && t >= perchedAt(visit),
+    waiting: (t) => !!visit && visit.giveAt == null && t >= perchedAt(visit) && !riding(visit, t),
     /** you came over (or it got tired of waiting): it drops the packet */
     give(t) {
-      if (!visit || visit.giveAt != null || t < perchedAt(visit)) return false;
+      if (!visit || visit.giveAt != null || t < perchedAt(visit) || riding(visit, t)) return false;
       visit.giveAt = t;
       events.push({ type: 'parrot-drop', t, seed: visit.seed });
       return true;
@@ -357,7 +448,7 @@ export async function createParrots(o) {
      * eats the cookie and drops a bonus packet of `bonus`. False when it is not sitting there waiting.
      */
     treat(t, catchAt, bonus) {
-      if (!visit || visit.giveAt != null || t < perchedAt(visit)) return false;
+      if (!visit || visit.giveAt != null || t < perchedAt(visit) || riding(visit, t)) return false;
       visit.giveAt = t;
       visit.treat = { ...treatTimes(t, catchAt), bonus };
       events.push({ type: 'parrot-drop', t, seed: visit.seed });
@@ -374,7 +465,7 @@ export async function createParrots(o) {
     setCookie(obj, scale = 1) { cookie = obj; cookieScale = scale; cookie.visible = false; o.scene.add(cookie); },
     /** does this ray hit the bird (when it is on the perch) or a packet on the ground? */
     pick(ray) {
-      if (visit && bird.visible && visit.giveAt == null) {
+      if (visit && bird.visible && visit.giveAt == null && !riding(visit, visit.lastT ?? 0)) {
         box.copy(pickBox).applyMatrix4(m4.makeTranslation(grip.x, grip.y, grip.z));
         if (ray.intersectBox(box, hitP)) return { what: 'parrot' };
       }
@@ -450,6 +541,26 @@ export async function createParrots(o) {
             ground.push({ seed: tr.bonus, from: { x: from.x, y: from.y, z: from.z }, to: { ...dropSpot, x: dropSpot.x + (ground.length % 3 - 1) * 2.2 }, at: rel2, picked: null, bonus: true });
             out.push({ type: 'packet-drop', t: rel2, bonus: true });
           }
+        }
+        // Day 11: the ride: its wings on each hop, its landing on the swing, each peck at the bell, and home again
+        const rd = visit.ride;
+        if (rd) {
+          const lastT = visit.lastT ?? -Infinity, past = (at) => lastT < at && t >= at;
+          for (const at of [rd.leave1, rd.leave2]) if (past(at)) out.push({ type: 'flap', t: at, x: p.pos[0], y: p.pos[1], z: p.pos[2] });
+          if (past(rd.land)) out.push({ type: 'parrot-onswing', t: rd.land, x: p.pos[0], y: p.pos[1], z: p.pos[2] });
+          for (const h of rd.pecks) if (past(h)) { const b = swing ? swing.bellAt(h, tmp) : socketWorld(tmp); out.push({ type: 'parrot-peck', t: h, x: b.x, y: b.y, z: b.z }); }
+          if (past(rd.back)) out.push({ type: 'parrot-backperch', t: rd.back, x: grip.x, y: grip.y, z: grip.z });
+          if (past(rd.end)) out.push({ type: 'parrot-swung', t: rd.end, first: visit.rides === 1 && !visit.paidRide, x: grip.x, y: grip.y + 1.2, z: grip.z });
+          if (past(rd.end)) visit.paidRide = true;
+        }
+        // ...and your packet, hooked over the perch's bar while it rides
+        if (p.hooked && inBeak[p.hooked]) {
+          const m = inBeak[p.hooked], k = S * PACKET.inBeak;
+          m.visible = true;
+          m.quaternion.setFromEuler(e3.set(0, face, 0));
+          m.scale.setScalar(k);
+          m.position.set(grip.x + Math.sin(face) * 0.24, grip.y + 0.05, grip.z + Math.cos(face) * 0.24)
+            .sub(tmp.copy(m.userData.hold).multiplyScalar(k).applyQuaternion(m.quaternion));
         }
         visit.lastT = t;
         // the moment it lets go: the packet starts its fall from the beak

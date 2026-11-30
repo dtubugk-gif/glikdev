@@ -12,12 +12,14 @@ import * as THREE from '../vendor/three/three.module.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 import { skyReflections } from './outfits.js';
 import { FRUITS, MUTATIONS, fruitById, mutationById, stageAt, SCALE, GARDEN_AT, PERCH_AT, BED, gardenFrame as frame, plotAt } from './gardenlogic.js';
+import { SWING_CIRCLE } from './swinglogic.js';
 export { SCALE, GARDEN_AT, PERCH_AT, BED };
 /** You walk round the bed (player.js boxes) and round the perch (circles). */
 export const BED_BOX = { x: GARDEN_AT.x, z: GARDEN_AT.z, hx: BED.w / 2 + 0.4, hz: BED.d / 2 + 0.4, rot: GARDEN_AT.rot };
 export const PERCH_CIRCLE = { x: PERCH_AT.x, z: PERCH_AT.z, r: 2.4 };
 /** Bombs never land on the bed or the perch (atombox.js landSpot keepOut); they may land right beside them. */
-export const KEEP_OUT = [{ x: GARDEN_AT.x, z: GARDEN_AT.z, r: Math.hypot(BED.w, BED.d) / 2 + 1.5 }, { x: PERCH_AT.x, z: PERCH_AT.z, r: 4.5 }];
+export const KEEP_OUT = [{ x: GARDEN_AT.x, z: GARDEN_AT.z, r: Math.hypot(BED.w, BED.d) / 2 + 1.5 }, { x: PERCH_AT.x, z: PERCH_AT.z, r: 4.5 },
+  { x: SWING_CIRCLE.x, z: SWING_CIRCLE.z, r: SWING_CIRCLE.r + 2 }];   // (Day 11: nor on the parrot's swing)
 /** Is (x, z) by the garden? (the parrot hands its seed over when you are this close to it) */
 export const nearGarden = (x, z, r = 22) => Math.hypot(x - GARDEN_AT.x, z - GARDEN_AT.z) < r;
 /** Keep a spot the kitty is sent to off the bed and the perch (she is big: a wide berth). */

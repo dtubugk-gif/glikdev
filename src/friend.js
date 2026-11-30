@@ -178,8 +178,9 @@ export async function createFriend(o) {
   }
 
   // the head turns toward her face (or you), after the clip has posed the skeleton
+  let gaze = null;                                       // Day 11: set from outside (the parrot on its swing)
   function lookAt(dt) {
-    const p = brain.pal;
+    const p = gaze && !['walk', 'trot', 'run'].includes(brain.mode) ? gaze : brain.pal;
     const want = p ? (LOOK[brain.mode] ?? 0) : 0;
     look.w += (want - look.w) * (1 - Math.exp(-dt * 3));
     if (look.w < 0.01 || !p) return;
@@ -297,6 +298,8 @@ export async function createFriend(o) {
     meet() { brain.meet(); },
     onKitty(e) { brain.onKitty(e); },
     headPosition(out = new THREE.Vector3()) { root.updateMatrixWorld(true); return B.head.getWorldPosition(out); },
+    /** Day 11: its eyes follow this point while it is not on the move (null: back to her) */
+    setGaze(p) { gaze = p ? { x: p.x, y: p.y, z: p.z } : null; },
     /** does this ray hit it? (two generous spheres: body and head) */
     pick(ray) {
       root.updateMatrixWorld(true);

@@ -19,6 +19,7 @@ import { createWallet, rewardFor, penaltyFor, ITEMS, NEW_ITEM, itemById, SKINS, 
 import { createMind, sayWhy, describeMind } from './kittymind.js';
 import { emoteSVG } from './emotes.js';
 import { createPlots, FRUITS, fruitById, mutationById, PARROT, GARDEN, seedFor } from './gardenlogic.js';
+import { SWING_AT, SWING_CIRCLE, SWING_STAND, WATCH, RIDE, SWING, atSwing, outOfSwing } from './swinglogic.js';
 
 // Set this to the channel's URL once it exists (for example 'https://www.youtube.com/@glikdev').
 const CHANNEL_URL = 'https://www.youtube.com/@glikdev';
@@ -329,9 +330,17 @@ async function start() {
     const fishAt = new THREE.Vector3();
     world.setCineSubjects(() => {
       // Day 7: the garden's shots keep the garden (and its parrot) sharp, not the kitty sitting by the camera
-      const gardenShot = !!demo && (demo.startsWith('garden') || demo.startsWith('parrot'));
+      const swingShot = !!demo && demo.includes('swing');   // Day 11: the bird on its swing, and the cats watching it
+      const gardenShot = !swingShot && !!demo && (demo.startsWith('garden') || demo.startsWith('parrot'));
       const list = gardenShot ? [] : [[kitty.brain.x, 0.32, kitty.brain.z]];
       try {                                              // you and the rod join a few frames after her
+        if (swingShot) {
+          if (parrots) list.push(...parrots.subjects().slice(0, 1));
+          if (swing) list.push(...swing.subjects(kitty.t));
+          if (friend) list.push([friend.brain.x, 0.3, friend.brain.z]);
+          if (player && pd) list.push([player.x, 0.9, player.z]);
+          return list;
+        }
         if (gardenShot) {
           if (garden) list.push(...garden.subjects());
           if (parrots) list.push(...parrots.subjects());
@@ -408,6 +417,7 @@ async function start() {
   // Until the model is in, nothing changes: no walls, no detours (and if it never loads, there is no house at all).
   let homeMod = null, house = null;
   let chestMod = null, chest = null, wantChest = false;      // Day 10: the toy chest (it loads after the home)
+  let swing = null, wantSwing = false;                       // Day 11: the parrot's swing (it loads with the parrots)
   const playerBoxes = [...(town ? [town.SHOP_BOX] : []), ...(gardenMod ? [gardenMod.BED_BOX] : [])];
   if (kitty) try { homeMod = await import('./home.js'); } catch (err) { console.warn('Glikdev: the home did not load', err); }
   const homeRoute = (x, z, tx, tz, r) => (house ? homeMod.route(x, z, tx, tz, r) : { x: tx, z: tz });
@@ -416,7 +426,11 @@ async function start() {
       house = h;
       playerBoxes.push(...homeMod.WALL_BOXES, homeMod.OWNER_BED_BOX);
       kitty?.setHome({ route: (x, z, tx, tz) => homeMod.route(x, z, tx, tz, 2.4),
-        collide: (x, z) => { const p = homeMod.collide(x, z, 2.4, { bed: true, basket: true }); return chest ? chestMod.outOfChest(p[0], p[1], 2.4) : p; },   // (Day 10: and round the toy chest)
+        collide: (x, z) => {
+          let p = homeMod.collide(x, z, 2.4, { bed: true, basket: true });
+          if (chest) p = chestMod.outOfChest(p[0], p[1], 2.4);   // (Day 10: and round the toy chest)
+          return swing ? outOfSwing(p[0], p[1], 2.2) : p;       // (Day 11: and round the swing's stand)
+        },
         keep: (p) => homeMod.outOfHome(p.x, p.z, 3.2) });
     }).catch((err) => { console.warn('Glikdev: the home did not load', err); house = null; }) : null;
   if (!live) await homing;
@@ -437,7 +451,7 @@ async function start() {
         bed: homeMod ? { lie: homeMod.OWNER_BED.lie, side: homeMod.OWNER_BED.side, heading: homeMod.OWNER_BED.heading, top: homeMod.OWNER_BED.top } : null,
         circles: [() => ({ x: kitty.brain.x, z: kitty.brain.z, r: 2.8 }), ...(town ? [() => town.BED_CIRCLE] : []),
           () => (house ? homeMod.BASKET_CIRCLE : { x: 0, z: 0, r: 0 }),
-          ...(gardenMod ? [() => gardenMod.PERCH_CIRCLE] : []),
+          ...(gardenMod ? [() => gardenMod.PERCH_CIRCLE, () => (swing ? SWING_CIRCLE : { x: 0, z: 0, r: 0 })] : []),
           () => (friend ? friend.circle() : { x: 0, z: 0, r: 0 }),
           ...[0, 1, 2].map((i) => () => (atomBox ? atomBox.circle(i) : { x: 0, z: 0, r: 0 }))],
         script: pd ? pd.script || [] : null,
@@ -499,7 +513,7 @@ async function start() {
       // Day 8: its basket in the home, the way in and out, never through a wall
       basket: house ? homeMod.BASKET : null,
       route: house ? (x, z, tx, tz) => homeMod.route(x, z, tx, tz, 1.6) : null,
-      collide: house ? (x, z, r, basketOK) => homeMod.collide(x, z, r, { bed: true, basket: !basketOK }) : null,
+      collide: house ? (x, z, r, basketOK) => { const p = homeMod.collide(x, z, r, { bed: true, basket: !basketOK }); return swing ? outOfSwing(p[0], p[1], r) : p; } : null,
     };
   };
   const friending = kitty && (live || fd) ? (async () => {
@@ -567,7 +581,7 @@ async function start() {
   let wantShop = false, shopArmed = true, openShop = () => {}, repaintShop = () => {};
   /** you walk there; she comes along (unless she is busy), to a spot beside where you are going */
   function walkTo(x, z) {
-    wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
+    wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1; wantSwing = false;
     player.goTo(x, z);
     const b = kitty.brain;
     if (kittyBusy() || Math.hypot(x - b.x, z - b.z) < 13) return;
@@ -621,7 +635,7 @@ async function start() {
     if (!player || chestMod.atChest(player.x, player.z)) { if (player) player.faceTo(chestMod.CHEST.x, chestMod.CHEST.z); openChest(); return; }
     backToHer();
     player.goTo(chestMod.CHEST_STAND.x, chestMod.CHEST_STAND.z);
-    wantShop = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
+    wantShop = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1; wantSwing = false;
     wantChest = true;
     flashHint('Off to the toy chest!', 2200);
   }
@@ -905,6 +919,12 @@ async function start() {
         renderer, perchAt: gardenMod.PERCH_AT, packets: garden.packets });
       for (const f of FRUITS) if (garden.packets[f.id]) seedFX[f.id] = createTokenFX({ scene: world.scene, camera, token: garden.packets[f.id] });
     } catch (err) { console.warn('Glikdev: the garden or the parrots did not load', err); garden = null; parrots = null; }
+    // Day 11 (idea by @elenaabrosimova1968: "MORE toys"): the parrot's swing, beside the perch
+    if (parrots) try {
+      const { createSwing } = await import('./swing.js');
+      swing = await createSwing({ scene: world.scene, url: stamped('models/swing.glb'), infoUrl: stamped('models/swing.json'), renderer });
+      parrots.setSwing(swing);
+    } catch (err) { console.warn('Glikdev: the swing did not load', err); swing = null; }
   })() : null;
   if (!live) await gardening;
   // the seed bag's counter (beside the atom tokens)
@@ -949,7 +969,7 @@ async function start() {
   function tapParrot() {
     if (!player) { parrots?.give(kitty.t); return; }
     const f = perchFront();
-    wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantPacket = -1;
+    wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantPacket = -1; wantSwing = false;
     player.goTo(f.x, f.z);
     wantParrot = true;
     flashHint('Off to the parrot!', 2400);
@@ -961,6 +981,36 @@ async function start() {
     wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false;
     player.goTo(g.x, g.z);
     wantPacket = i;
+  }
+  // ------------------------------------------------------------ the swing (Day 11, idea by @elenaabrosimova1968: "MORE toys")
+  /** a waiting parrot flits onto its swing for a ride; the cats come over to watch it */
+  function startRide(t) {
+    const r = parrots?.rideSwing(t);
+    if (!r) return false;
+    if (live || !kd?.noWatch) {
+      kitty?.brain.watch?.(WATCH.kitty.x, WATCH.kitty.z, SWING_AT);
+    }
+    if (live) tellOnce('swingride', 'The parrot is on its swing! It brings your seed back when it is done', 6500);
+    return r;
+  }
+  /** you give the empty swing a push: a little underarm shove, and off it goes (and the bell rings) */
+  function pushSwing(t) {
+    if (!swing) return;
+    if (player) { player.stop(); player.toss(SWING_AT.x, SWING_AT.z); }
+    swing.push(t + (player ? 0.32 : 0));
+    if (live && !tellOnce('swingpush', `Wheee! When a parrot waits on its perch, ${coarse ? 'tap' : 'click'} the swing: it hops on for a ride`, 7500)) flashHint('Wheee!', 1400);
+  }
+  /** you tapped the swing: a waiting parrot hops on; with nobody on it, you walk over and give it a push */
+  function tapSwing() {
+    if (!swing || !kitty) return;
+    const t = kitty.t;
+    if (parrots?.waiting(t) && startRide(t)) { audio?.unlock(); return; }
+    if (parrots?.riding(t)) { if (live) flashHint('The parrot is having a swing. It comes back to its perch soon', 2600); return; }
+    if (!player || atSwing(player.x, player.z)) { pushSwing(t); return; }
+    wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
+    player.goTo(SWING_STAND.x, SWING_STAND.z);
+    wantSwing = true;
+    flashHint('Off to the swing!', 2200);
   }
   /** you tapped plot i: plant there (choose a seed), pick it when it is ripe, or see how it is getting on */
   function tapPlot(i) {
@@ -982,7 +1032,7 @@ async function start() {
   /** walk over to plot i to plant it or to pick it */
   function goTend(i, kind, fruit = null) {
     const stand = gardenMod.standFor(garden.where(i));
-    wantShop = false; wantChest = false; wantBox = -1; wantParrot = false; wantPacket = -1;
+    wantShop = false; wantChest = false; wantBox = -1; wantParrot = false; wantPacket = -1; wantSwing = false;
     if (!player) { gardenDue.push({ t: kitty.t, i, kind, fruit }); return; }
     wantGarden = { i, kind, fruit, x: stand.x, z: stand.z };
     if (Math.hypot(player.x - stand.x, player.z - stand.z) < 2.5) return;   // (step() starts it on the next frame)
@@ -1109,6 +1159,16 @@ async function start() {
         }
       }
     }
+    // Day 11: left waiting a while with nobody near, it hops onto its swing by itself (once a visit)
+    if (swing && parrots.waiting(t) && !parrots.rides && t - parrots.perchedAt > RIDE.selfAfter) {
+      const P = gardenMod.PERCH_AT;
+      if (Math.hypot(player.x - P.x, player.z - P.z) > PARROT.near + 4) startRide(t);
+    }
+    // ...and you walked up to the swing to give it a push
+    if (swing && wantSwing && atSwing(player.x, player.z) && (!player.walker.target || Math.hypot(player.x - SWING_STAND.x, player.z - SWING_STAND.z) < 2.5)) {
+      wantSwing = false;
+      if (parrots.waiting(t)) startRide(t); else pushSwing(t);
+    }
     for (const g of parrots.lying(t)) {
       if (!g.ready) continue;
       if (Math.hypot(player.x - g.x, player.z - g.z) < 7.5 || (wantPacket === g.i && Math.hypot(player.x - g.x, player.z - g.z) < 9)) { if (wantPacket === g.i) wantPacket = -1; collectPacket(g.i, t); }
@@ -1171,7 +1231,26 @@ async function start() {
           audio?.event({ type: 'sparkle' });
           tellOnce('treatparrot', 'The parrot loved its seed cookie: a bonus seed packet! Walk over and pick them both up', 7000);
         }
+        // Day 11: the swing: on with a creak, a ting at every peck, home again, and coins for the first ride of a visit
+        else if (e.type === 'parrot-onswing') playAt({ type: 'swing-creak', big: true }, e.x, e.y, e.z);
+        else if (e.type === 'parrot-peck') fx?.sparkle(e.t, e.x, e.y + 0.3, e.z, 4, 1.1);
+        else if (e.type === 'parrot-backperch') playAt({ type: 'flap', big: true }, e.x, e.y, e.z);
+        else if (e.type === 'parrot-swung' && e.first) {
+          wallet.earn(RIDE.coins);
+          tokenFX?.spawn(e.t, gv.set(e.x, e.y, e.z), RIDE.coins);
+          for (let k = 0; k < 3; k++) audio?.event({ type: 'heart', k, delay: 0.1 + k * 0.22 }, 0.8);
+          repaintShop(); repaintCats();
+          if (live) { saveWallet(wallet); flashHint(`The parrot loved its swing: +${RIDE.coins} coins!`, 3200); }
+        }
       }
+    }
+    // Day 11: the swing swings; the bell rings at each end of a big swing and at every peck; the cats watch the bird
+    if (swing) {
+      for (const e of swing.update(t)) playAt({ type: 'bell', kind: e.kind, size: e.size }, e.x, e.y, e.z);
+      const watching = parrots?.riding(t) ? parrots.bird.position : null;
+      const look = watching ? gv.set(watching.x, watching.y + 1, watching.z) : null;
+      kitty?.setGaze(look && Math.hypot(kitty.brain.x - look.x, kitty.brain.z - look.z) < 40 ? look : null);
+      friend?.setGaze(look && Math.hypot(friend.brain.x - look.x, friend.brain.z - look.z) < 40 ? look : null);
     }
     // the seed counter: what has landed in the bag (packets still flying are not counted yet); it bumps as each lands
     let hud = null;
@@ -1201,9 +1280,9 @@ async function start() {
   // recordings: what the script says happens in the garden
   if (kitty) kitty.on((e) => {
     if (e.type === 'reset') {
-      plots?.load(gardenStart(), 0); garden?.reset(); parrots?.reset();
+      plots?.load(gardenStart(), 0); garden?.reset(); parrots?.reset(); swing?.reset();
       for (const f of Object.values(seedFX)) f.reset();
-      gardenDue = []; forcedMutations = []; picks = {}; wantGarden = null; wantParrot = false; wantPacket = -1; nextParrot = null;
+      gardenDue = []; forcedMutations = []; picks = {}; wantGarden = null; wantParrot = false; wantPacket = -1; wantSwing = false; nextParrot = null;
       return;
     }
     if (e.type !== 'script') return;
@@ -1211,6 +1290,8 @@ async function start() {
     if (w.type === 'bomb' && w.mutate) forcedMutations.push({ at: e.t + ATOM_BOX.fall, list: w.mutate });
     if (w.type === 'parrot') sendParrot(e.t - (w.early || 0), w.seed || 'pineapple');   // early: it set off before the film starts
     if (w.type === 'give') parrots?.give(e.t);
+    if (w.type === 'ride') startRide(e.t);                    // Day 11: the waiting parrot hops onto its swing
+    if (w.type === 'swingpush') swing?.push(e.t, w.a ?? SWING.tap);
     if (w.type === 'pickup') { const g = parrots?.lying(e.t)[0]; if (g) collectPacket(g.i, e.t); }
     if (w.type === 'plant' || w.type === 'pick') { if (w.type === 'plant' && w.fruit) wallet.addSeed(w.fruit); gardenDue.push({ t: e.t + (w.now ? 0 : 0.42), i: w.i, kind: w.type, fruit: w.fruit }); }
     if (w.type === 'mutate') {                               // straight onto the plant, with its wave and sparkle
@@ -1234,7 +1315,7 @@ async function start() {
     if (!player || !house) return;
     if (player.inBed) return;
     backToHer();
-    wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
+    wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1; wantSwing = false;
     player.goToBed();
     if (live) flashHint('Bedtime!', 2200);
   }
@@ -1529,6 +1610,7 @@ async function start() {
       if (what === 'yarn') { kitty.play(); dismissHint(); return; }
       const bi = atomBox ? atomBox.pick(r) : -1;
       if (bi >= 0) { tapBox(bi); dismissHint(); return; }
+      if (swing && swing.pick(r)) { tapSwing(); dismissHint(); return; }   // Day 11: the parrot's swing
       const pk = parrots ? parrots.pick(r) : null;         // Day 7: the parrot, a seed packet, a soil patch
       if (pk) { if (pk.what === 'parrot') tapParrot(); else tapPacket(pk.i); dismissHint(); return; }
       const gi = garden ? garden.pick(r) : -1;
@@ -1550,7 +1632,7 @@ async function start() {
         if (e.buttons || carry) return;
         const r = rayAt(e.clientX, e.clientY);
         const what = kitty.pick(r);
-        canvas.style.cursor = what === 'yarn' ? 'grab' : what || friend?.pick(r) || (atomBox && atomBox.pick(r) >= 0) || (store && store.pick(r)) || chest?.pick(r) || parrots?.pick(r) || (garden && garden.pick(r) >= 0) || house?.pick(r) ? 'pointer' : '';
+        canvas.style.cursor = what === 'yarn' ? 'grab' : what || friend?.pick(r) || (atomBox && atomBox.pick(r) >= 0) || (store && store.pick(r)) || chest?.pick(r) || swing?.pick(r) || parrots?.pick(r) || (garden && garden.pick(r) >= 0) || house?.pick(r) ? 'pointer' : '';
       });
     }
   }
@@ -1583,7 +1665,7 @@ async function start() {
       if (e.target?.closest?.('dialog, input, textarea, [contenteditable]')) return;
       e.preventDefault();
       held.add(e.code);
-      wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
+      wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1; wantSwing = false;
       backToHer();
       dismissHint();
     });
@@ -1643,7 +1725,7 @@ async function start() {
       stickEl.classList.add('is-held');
       audio?.unlock();
       backToHer();
-      wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1;
+      wantShop = false; wantChest = false; wantBox = -1; wantGarden = null; wantParrot = false; wantPacket = -1; wantSwing = false;
       dismissHint();
       move(e);
       e.preventDefault();
@@ -2278,7 +2360,10 @@ async function start() {
   // hint, until the first tap that does something
   if (showUI && !demo && !short) {
     hintEl.textContent = kitty && player
-      ? (!wallet.owns(NEW_ITEM)                                             // the day's new thing (Day 10): toys
+      ? (swing || gardenMod) && !toldGarden.swingride && !toldGarden.swingpush   // the day's new thing (Day 11): the parrot's swing
+        ? (coarse ? 'Tap to walk · New: a swing with a bell for the parrot! When a parrot waits on its perch, tap the swing'
+          : 'Click the ground or use WASD to walk · New: a swing with a bell for the parrot, by the garden! When a parrot waits on its perch, click the swing')
+      : (!wallet.owns(NEW_ITEM)                                             // Day 10: toys
         ? (coarse ? `Tap to walk · New: a wind-up mouse (${itemById(NEW_ITEM).price} coins), a toy chest, and run into toys to kick them!`
           : `Click the ground or use WASD to walk · New: a wind-up mouse (${itemById(NEW_ITEM).price} coins in the shop), a toy chest by the cottage, and run into a toy to kick it!`)
         : !care.treatsBought                                                 // Day 9: treats
@@ -2528,6 +2613,7 @@ async function start() {
     get atomBox() { return atomBox; }, get atomMod() { return atomMod; }, get blast() { return blast; },
     get garden() { return garden; }, get parrots() { return parrots; }, get plots() { return plots; }, get gardenMod() { return gardenMod; },
     get treats() { return treats; }, tossTreat: (who) => tossTreat(kitty.t, who), get tossing() { return tossing; },   // Day 9
+    get swing() { return swing; }, tapSwing: () => tapSwing(), sendParrot: () => sendParrot(kitty.t),                   // Day 11
     /** Screen height fraction (from the top) of the visible horizon: the plate's far edge. */
     horizonFrac() {
       camera.updateMatrixWorld();

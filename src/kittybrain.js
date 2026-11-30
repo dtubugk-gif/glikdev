@@ -365,6 +365,25 @@ export function createBrain(o = {}) {
     return true;
   };
 
+  /**
+   * Day 11: something fun is going on over there (the parrot on its swing): she trots to (x, z), turns to `look`
+   * and sits down to watch. Not while she sleeps, eats or plays; false when she does not come.
+   */
+  b.watch = (x, z, look) => {
+    if (lying() || b.yarn || b.snack || (b.bowl && b.bowl.eatenAt == null) || ['eat', 'pounce', 'bat'].includes(b.mode)) return false;
+    const p = inside({ x, z });
+    dropAsk();
+    b.watchAt = { x: look.x, z: look.z };
+    if (Math.hypot(p.x - b.x, p.z - b.z) < 3.5) {
+      b.target = null; b.goal = null;
+      if (!sitting()) { b.face = { x: look.x, z: look.z, then: 'sit' }; enter('face'); }
+      return true;
+    }
+    go(p, 'watch', true);
+    emit('trill');
+    return true;
+  };
+
   b.pet = (opt = {}) => {
     const asleep = !!mind && !opt.sure && lying();       // a pet while she sleeps gets her up, like it or not
     if (asleep && !(b.energy > 0.9 && mind.sleepy < 0.25)) return wakeCross();
@@ -805,6 +824,7 @@ export function createBrain(o = {}) {
       b.face = { x: f[0], z: f[1], then: 'sit' }; enter('face');
       return;
     }
+    if (g === 'watch' && b.watchAt) { b.face = { x: b.watchAt.x, z: b.watchAt.z, then: 'sit' }; enter('face'); return; }   // Day 11
     if (g === 'spot') { b.after = 'nap'; enter('sitdown', KITTY.clips.Sit); return; }   // her spot: a nap
     if (b.bed && g === 'bedside') {                        // round the side: now to the front
       go({ x: b.bed.x + b.bed.ex * (b.bed.outer + 4.5), z: b.bed.z + b.bed.ez * (b.bed.outer + 4.5) }, 'bed', false);

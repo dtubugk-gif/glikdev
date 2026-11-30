@@ -492,6 +492,7 @@ export async function createKitty(o) {
   // head and neck turn toward what she is interested in: the bowl or the yarn when she is after them,
   // otherwise the camera (after the clip has posed the skeleton)
   const tgt = new THREE.Vector3();
+  let gaze = null;                                                    // Day 11: set from outside: {x, y, z} or null
   function lookTarget(viewer) {
     const y = brain.yarn, bw = brain.bowl;
     // (the fish hanging from your stick: she watches it while it is near, and you the rest of the time)
@@ -502,6 +503,7 @@ export async function createKitty(o) {
     const sn = brain.snack;                                          // Day 9: the treat coming her way
     if (sn && sn.eatenAt == null && (brain.goal === 'snack' || brain.face?.then?.startsWith('snack'))) return tgt.set(sn.x, 0.4, sn.z);
     if (['walk', 'trot', 'run'].includes(brain.mode)) return null;   // on the move: eyes ahead
+    if (gaze) return tgt.set(gaze.x, gaze.y, gaze.z);                // Day 11: something to watch (the parrot on its swing)
     const pal = brain.palLook;                                       // Day 6: her friend is right there
     if (pal && pal.until > brain.t) return tgt.set(pal.x, pal.y, pal.z);
     return viewer;
@@ -753,6 +755,8 @@ export async function createKitty(o) {
       return null;
     },
     headPosition(out = new THREE.Vector3()) { root.updateMatrixWorld(true); return B.head.getWorldPosition(out); },
+    /** Day 11: her eyes follow this point while she is not on the move (null: back to you and her friend) */
+    setGaze(p) { gaze = p ? { x: p.x, y: p.y, z: p.z } : null; },
     focus(out = new THREE.Vector3()) { return out.set(brain.x, 0, brain.z); },
     /** where the camera should look: at her, or between her and the bowl / yarn she is busy with */
     interest(out = new THREE.Vector3()) {

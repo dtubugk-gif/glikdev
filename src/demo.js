@@ -9,7 +9,8 @@ export const DEMOS = ['orbit', 'reveal', 'kitty', 'kittycall', 'kittypet', 'kitt
   'parrotseed', 'gardenplant', 'gardenmutate', 'gardenpick', 'gardenshow', 'gardenposter',
   'homebed', 'homewalk', 'homebasket', 'homeposter',
   'treatkitty', 'treatpounce', 'treatboth', 'parrottreat', 'treatposter',
-  'windupchase', 'toychest', 'toykick', 'toyposter'];
+  'windupchase', 'toychest', 'toykick', 'toyposter',
+  'parrotswing', 'swingbell', 'swingposter'];
 
 // Day 7: the garden (gardenlogic.js places it), its plots, the parrots' perch, and the ways out of their fronts
 const GF = [Math.sin(GARDEN_AT.rot), Math.cos(GARDEN_AT.rot)];            // out of the bed's front
@@ -32,6 +33,13 @@ const GROWN = (list) => list.map((q) => (q ? { age: 400, ...q } : null));
 
 import { GARDEN_AT, PERCH_AT, gardenFrame, plotAt, BED as GBED } from './gardenlogic.js';
 import { HOME, HER_BED_AT, OWNER_BED, BASKET, homeFrame, DOOR_OUT, CHEST, chestFrame } from './homelogic.js';
+import { swingFrame, WATCH } from './swinglogic.js';
+
+// Day 11 (idea by @elenaabrosimova1968: "MORE toys"): the swing scenes. A spot in the stand's own frame (+z out of its
+// front) as [x, z], or [x, y, z]; SK / SF: the cats sitting in front of it to watch; SPL: you, off to its right
+const SW = (lx, lz) => { const q = swingFrame(lx, lz); return [q.x, q.z]; };
+const SWP = (lx, ly, lz) => { const q = swingFrame(lx, lz); return [q.x, ly, q.z]; };
+const SK = [WATCH.kitty.x, WATCH.kitty.z], SF = [WATCH.friend.x, WATCH.friend.z], SPL = SW(-6, 12.5);
 
 // Day 10 (idea by @stevenfettterley6291: "Toys"): the toy scenes. WK: the kitty on the open plate in front of the start
 // view; WF: Mochi watching; the chest scene's spots in the chest's own frame (+z out of its front); the kick scene
@@ -418,6 +426,33 @@ export const KITTY_DEMOS = {
     viewer: () => WV,
     friend: { start: { x: WF[0], z: WF[1], heading: facing(WF, WK), mode: 'sit', timer: 60 }, script: [] },
   },
+  // Day 11: the parrot waits on its perch with your seed; it flits across onto its swing, pumps it higher and higher,
+  // pecks the bell, squawks, and flits back. Both cats sit in front of it and watch; you cheer when it is back.
+  parrotswing: {
+    start: () => ({ x: SK[0], z: SK[1], heading: facing(SK, SW(0, 0)), mode: 'sit', timer: 60 }),
+    script: [{ t: 0, type: 'parrot', seed: 'pineapple', early: 7.6 }, { t: 0.3, type: 'ride' }],
+    viewer: () => SW(4, 30),
+    player: { start: { x: SPL[0], z: SPL[1], heading: facing(SPL, SW(0, 0)) }, script: [{ t: 7.25, type: 'cheer' }] },
+    friend: { start: { x: SF[0], z: SF[1], heading: facing(SF, SW(0, 0)), mode: 'sit', timer: 60 }, script: [] },
+    garden: { plots: GROWN([{ fruit: 'pineapple' }, { fruit: 'dragonfruit', age: 30 }, null, { fruit: 'mangosteen', age: 22 }, null, null]), visits: 1 },
+  },
+  // Day 11: the same ride, close on the bird and the bell
+  swingbell: {
+    start: (...a) => KITTY_DEMOS.parrotswing.start(...a),
+    script: [{ t: 0, type: 'parrot', seed: 'pineapple', early: 7.6 }, { t: 0.3, type: 'ride' }],
+    viewer: () => SW(4, 30),
+    friend: { start: { x: SF[0], z: SF[1], heading: facing(SF, SW(0, 0)), mode: 'sit', timer: 60 }, script: [] },
+    garden: { plots: GROWN([{ fruit: 'pineapple' }, { fruit: 'dragonfruit', age: 30 }, null, { fruit: 'mangosteen', age: 22 }, null, null]), visits: 1 },
+  },
+  // Day 11: the poster: the bird high on its swing, both cats looking up at it, you beside them
+  swingposter: {
+    start: (...a) => KITTY_DEMOS.parrotswing.start(...a),
+    script: [{ t: 0, type: 'parrot', seed: 'pineapple', early: 7.6 }, { t: 0.3, type: 'ride' }],
+    viewer: () => SW(4, 30),
+    player: { start: { x: SPL[0], z: SPL[1], heading: facing(SPL, SW(0, 0)) }, script: [] },
+    friend: { start: { x: SF[0], z: SF[1], heading: facing(SF, SW(0, 0)), mode: 'sit', timer: 60 }, script: [] },
+    garden: { plots: GROWN([{ fruit: 'pineapple' }, { fruit: 'dragonfruit', age: 30 }, null, { fruit: 'mangosteen', age: 22 }, null, null]), visits: 1 },
+  },
   // she strolls across the plate; the camera tracks alongside
   kittywalk: {
     start: () => ({ x: -16, z: 2, heading: Math.PI / 2, mode: 'idle' }),
@@ -555,6 +590,19 @@ export function demoPose(name, t, home, kitty = null) {
     const [px, pz] = byPerch(lerp(12.5, 11, k), lerp(4.2, 3.4, k));
     const top = byPerch(0.3, -0.8), low = byPerch(3.4, -0.6);
     return { position: [px, lerp(4.6, 4.3, k) - drop * 0.6, pz], look: [lerp(top[0], low[0], drop * 0.7), lerp(5.6, 3.0, drop), lerp(top[1], low[1], drop * 0.7)], shift: 0 };   // (a gentle tilt: the bird stays in, under the captions)
+  }
+  if (name === 'parrotswing' || name === 'swingbell' || name === 'swingposter') {
+    // Day 11: side on, from the stand's right (the shop is off its front right, so the lens sits nearer the front):
+    // the swing's arc reads in profile against the sky, the perch and the garden behind it, and the cats sitting in
+    // front of it are seen from the side, looking up at the bird
+    const tall = home.fov > 58;
+    if (name === 'swingposter') return tall ? { position: SWP(15, 4.8, 12.5), look: SWP(-0.2, 5.6, 2.0), shift: 0 } : { position: SWP(13, 5.0, 11.5), look: SWP(-3.4, 4.6, 3.2), shift: 0 };
+    if (name === 'swingbell') {
+      const k = easeInOut(t / 7.5);
+      return { position: SWP(lerp(6.5, 5.6, k), lerp(6.6, 6.7, k), lerp(3.2, 3.4, k)), look: SWP(0, 6.5, lerp(0.6, 0.4, k)), shift: 0 };
+    }
+    const k = easeInOut(t / 8);
+    return { position: SWP(lerp(12.8, 11.6, k), lerp(4.8, 5.2, k), lerp(9.2, 8.6, k)), look: SWP(lerp(-1.7, -1.3, k), lerp(5.0, 5.4, k), lerp(2.9, 2.5, k)), shift: 0 };
   }
   if (name === 'homebed') {
     // the dollhouse view: high in front of the open front, looking down into the room; a slow push in and across,

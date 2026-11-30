@@ -68,6 +68,9 @@ const FILES = {
   windup: ['sounds/windup1.mp3', 'sounds/windup2.mp3'], scurry: ['sounds/scurry.mp3'], zip: ['sounds/zip.mp3'],
   kick: ['sounds/kick1.mp3', 'sounds/kick2.mp3', 'sounds/kick3.mp3'],
   chestOpen: ['sounds/chestopen.mp3'], chestClose: ['sounds/chestclose.mp3'],
+  // Day 11: the parrot's swing: its brass bell (rung by its clapper, or by the bird's beak), and its wood taking the weight
+  bell: ['sounds/bell1.mp3', 'sounds/bell2.mp3', 'sounds/bell3.mp3'], peck: ['sounds/peck1.mp3', 'sounds/peck2.mp3'],
+  creak: ['sounds/creak1.mp3', 'sounds/creak2.mp3'],
   music: ['sounds/music.mp3'],
 };
 
@@ -111,6 +114,7 @@ const FAM = {
   mutIrradiated: { send: 0.14, cap: 2 }, mutCherenkov: { send: 0.2, cap: 2 }, mutAtomic: { send: 0.18, cap: 2 },
   windup: { pitch: 0.4, level: 1, send: 0.05, cap: 1 }, scurry: { pitch: 0.3, send: 0.04, cap: 1 }, zip: { pitch: 0.5, send: 0.04, cap: 1 },
   kick: { pitch: 0.7, level: 1, send: 0.06, cap: 2 }, chestOpen: { pitch: 0.2, send: 0.1, cap: 1 }, chestClose: { pitch: 0.2, send: 0.1, cap: 1 },
+  bell: { pitch: 0.12, level: 1, send: 0.16, cap: 3 }, peck: { pitch: 0.12, level: 1, send: 0.14, cap: 2 }, creak: { pitch: 0.6, level: 1.5, send: 0.05, cap: 1 },
 };
 
 // stand-ins while a recording loads (or if it cannot): never for a voice
@@ -125,6 +129,7 @@ const STAND_IN = {
   flap: [S.swat, 2], flapBig: [S.swat, 1], seedDrop: [S.swat, 1], seedLand: [S.step, 2], seedGet: [S.coin, 1], plant: [S.step, 2],
   sprout: [S.pop, 3], ripe: [S.coin, 1], pick: [S.pop, 1], fruitPop: [S.pop, 3], mutIrradiated: [S.coin, 1], mutCherenkov: [S.coin, 1], mutAtomic: [S.coin, 1],
   windup: [S.tick, 2], kick: [S.thud, 1], chestOpen: [S.click, 1], chestClose: [S.thud, 1],
+  bell: [S.bell, 2], peck: [S.bell, 1], creak: [S.thud, 1],
 };
 
 /** The friend kitten's voice: the same cats, about 3.5 semitones up (and so a little shorter). */
@@ -434,6 +439,9 @@ export function createKittyAudio(o = {}) {
         case 'kick': play('kick', Math.min(1.3, 0.75 + (e.speed || 0) / 40), at()); break;
         case 'chest-open': play('chestOpen', 1, at()); break;
         case 'chest-close': play('chestClose', 1, at()); break;
+        // Day 11: the swing's bell rings at each end of a big swing (louder the bigger it is) and at every peck
+        case 'bell': if (e.kind === 'peck') play('peck', 1, at()); else play('bell', 0.4 + 0.6 * Math.max(0, Math.min(1, e.size ?? 1)), at()); break;
+        case 'swing-creak': play('creak', e.big ? 1 : 0.7, at()); break;
         case 'bite': play('crunch', small, at({ rate: fr })); break;
         case 'bowl': play('bowl', 1, at()); break;
         case 'refill': play('refill', 1, at()); break;
