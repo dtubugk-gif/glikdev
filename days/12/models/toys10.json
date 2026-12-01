@@ -1,0 +1,290 @@
+{
+ "units": "metres, real cat-world size; positions and sizes are in Blender axes X, Y, Z = three.js X, -Z, Y",
+ "front": "Blender -Y = three.js +Z",
+ "nodes": [
+  "ToyWindup",
+  "WindupKey",
+  "WindupTail",
+  "WindupWheel_L",
+  "WindupWheel_R",
+  "WindupWheel_F",
+  "ToyChest",
+  "ChestLid"
+ ],
+ "bytes": 1708260,
+ "objects": {
+  "ToyWindup": {
+   "parent": null,
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "size": [
+    0.0505,
+    0.0791,
+    0.045
+   ],
+   "min": [
+    -0.0252,
+    -0.045,
+    -0.0296
+   ],
+   "max": [
+    0.0252,
+    0.0341,
+    0.0154
+   ],
+   "triangles": 5992,
+   "materials": [
+    "Windup_Tin"
+   ],
+   "withChildren": {
+    "size": [
+     0.0508,
+     0.0949,
+     0.0521
+    ],
+    "min": [
+     -0.0254,
+     -0.045,
+     -0.034
+    ],
+    "max": [
+     0.0254,
+     0.0499,
+     0.0181
+    ],
+    "triangles": 10248
+   },
+   "scale": 22.4,
+   "origin_note": "3.4 cm above the floor like the other toys (the yarn ball's centre); her wheels touch z = -0.034",
+   "nose": "Blender -Y (three.js +Z)"
+  },
+  "WindupKey": {
+   "parent": "ToyWindup",
+   "origin": [
+    0.0,
+    0.0087,
+    0.0042
+   ],
+   "size": [
+    0.0281,
+    0.0048,
+    0.0161
+   ],
+   "min": [
+    -0.0141,
+    0.0063,
+    0.002
+   ],
+   "max": [
+    0.0141,
+    0.0111,
+    0.0181
+   ],
+   "triangles": 1252,
+   "materials": [
+    "Windup_Tin"
+   ],
+   "spin": "about its local Blender Z = three.js Y (key.rotation.y); the origin is on the shaft where it enters her back"
+  },
+  "WindupTail": {
+   "parent": "ToyWindup",
+   "origin": [
+    0.0,
+    0.0331,
+    -0.0173
+   ],
+   "size": [
+    0.0087,
+    0.0174,
+    0.0185
+   ],
+   "min": [
+    -0.0034,
+    0.0325,
+    -0.0185
+   ],
+   "max": [
+    0.0053,
+    0.0499,
+    -0.0001
+   ],
+   "triangles": 1128,
+   "materials": [
+    "Windup_Tin"
+   ],
+   "wag": "about its local Blender Z = three.js Y (tail.rotation.y), a small swing either way; the origin is its root"
+  },
+  "WindupWheel_L": {
+   "parent": "ToyWindup",
+   "origin": [
+    0.0216,
+    0.0135,
+    -0.025
+   ],
+   "size": [
+    0.0065,
+    0.018,
+    0.018
+   ],
+   "min": [
+    0.0189,
+    0.0045,
+    -0.034
+   ],
+   "max": [
+    0.0254,
+    0.0225,
+    -0.016
+   ],
+   "triangles": 658,
+   "materials": [
+    "Windup_Tin"
+   ],
+   "roll": "about its local X (wheel.rotation.x); a positive turn rolls her forward",
+   "radius": 0.009
+  },
+  "WindupWheel_R": {
+   "parent": "ToyWindup",
+   "origin": [
+    -0.0216,
+    0.0135,
+    -0.025
+   ],
+   "size": [
+    0.0065,
+    0.018,
+    0.018
+   ],
+   "min": [
+    -0.0254,
+    0.0045,
+    -0.034
+   ],
+   "max": [
+    -0.0189,
+    0.0225,
+    -0.016
+   ],
+   "triangles": 658,
+   "materials": [
+    "Windup_Tin"
+   ],
+   "roll": "about its local X (wheel.rotation.x); a positive turn rolls her forward",
+   "radius": 0.009
+  },
+  "WindupWheel_F": {
+   "parent": "ToyWindup",
+   "origin": [
+    0.0,
+    -0.0225,
+    -0.0285
+   ],
+   "size": [
+    0.0084,
+    0.011,
+    0.011
+   ],
+   "min": [
+    -0.0042,
+    -0.028,
+    -0.034
+   ],
+   "max": [
+    0.0042,
+    -0.017,
+    -0.023
+   ],
+   "triangles": 560,
+   "materials": [
+    "Windup_Tin"
+   ],
+   "roll": "about its local X (wheel.rotation.x); a positive turn rolls her forward",
+   "radius": 0.0055
+  },
+  "ToyChest": {
+   "parent": null,
+   "origin": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "size": [
+    0.4189,
+    0.2366,
+    0.1668
+   ],
+   "min": [
+    -0.2095,
+    -0.1178,
+    -0.0
+   ],
+   "max": [
+    0.2095,
+    0.1188,
+    0.1668
+   ],
+   "triangles": 11888,
+   "materials": [
+    "Chest_Paint"
+   ],
+   "withChildren": {
+    "size": [
+     0.4189,
+     0.2366,
+     0.2011
+    ],
+    "min": [
+     -0.2095,
+     -0.1178,
+     -0.0
+    ],
+    "max": [
+     0.2095,
+     0.1188,
+     0.2011
+    ],
+    "triangles": 15468
+   },
+   "toysInside": "a rainbow ball, a cage ball with its bell, a plush fish tail-up and two rubber balls, modelled 1.6 times their real size: the size the game draws toys (x22.4) next to a chest drawn x14",
+   "scale": 14,
+   "origin_note": "the middle of its base (z = 0)",
+   "rim": 0.14,
+   "closedHeight": 0.2011,
+   "insideFloor": 0.058
+  },
+  "ChestLid": {
+   "parent": "ToyChest",
+   "origin": [
+    0.0,
+    0.114,
+    0.141
+   ],
+   "size": [
+    0.3756,
+    0.2356,
+    0.0745
+   ],
+   "min": [
+    -0.1878,
+    -0.1178,
+    0.1266
+   ],
+   "max": [
+    0.1878,
+    0.1178,
+    0.2011
+   ],
+   "triangles": 3580,
+   "materials": [
+    "Chest_Paint"
+   ],
+   "hinge": "local X through its origin (the back top edge)",
+   "open": "a NEGATIVE turn about X opens it backwards (lid.rotation.x = -angle, in Blender and in three.js)",
+   "maxOpenDeg": 181,
+   "suggestedOpenDeg": 105
+  }
+ }
+}
