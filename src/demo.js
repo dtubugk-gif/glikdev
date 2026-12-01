@@ -10,7 +10,8 @@ export const DEMOS = ['orbit', 'reveal', 'kitty', 'kittycall', 'kittypet', 'kitt
   'homebed', 'homewalk', 'homebasket', 'homeposter',
   'treatkitty', 'treatpounce', 'treatboth', 'parrottreat', 'treatposter',
   'windupchase', 'toychest', 'toykick', 'toyposter',
-  'parrotswing', 'swingbell', 'swingposter'];
+  'parrotswing', 'swingbell', 'swingposter',
+  'grassgrow', 'grasswalk', 'grasskick', 'grasswind', 'grassposter'];
 
 // Day 7: the garden (gardenlogic.js places it), its plots, the parrots' perch, and the ways out of their fronts
 const GF = [Math.sin(GARDEN_AT.rot), Math.cos(GARDEN_AT.rot)];            // out of the bed's front
@@ -34,6 +35,14 @@ const GROWN = (list) => list.map((q) => (q ? { age: 400, ...q } : null));
 import { GARDEN_AT, PERCH_AT, gardenFrame, plotAt, BED as GBED } from './gardenlogic.js';
 import { HOME, HER_BED_AT, OWNER_BED, BASKET, homeFrame, DOOR_OUT, CHEST, chestFrame } from './homelogic.js';
 import { swingFrame, WATCH } from './swinglogic.js';
+
+// Day 12 (idea by @Darkbacon155: "Add grass to the baseplate and add texture to it"): the lawn scenes, on the open plate in
+// front of the start view (the garden, the swing and the shop are off ahead). GK: the kitty, GM: Mochi, GP: you; GROLL:
+// where the lawn rolls out from (between them); GW0 -> GW1: your walk across the lawn, GKW0 -> GKW1: hers beside you
+const GK = [2, -1], GM = [-3.6, 1.6], GP = [6.4, 1.8], GROLL = [1.5, 1.2], GLENS = [0.6, 19.5];   // GLENS: where the roll-out is filmed from
+// (you run when a trip is longer than 8 m, so the walk is a string of short legs, one every 1.45 s at walking pace)
+const GW0 = [1, -18], GW1 = [2.5, 12], GKW0 = [-3.4, -15.2], GKW1 = [-2.2, 14];
+const GLEGS = Array.from({ length: 5 }, (_, i) => { const k = (i + 1) / 5; return { t: 0.1 + i * 1.45, type: 'go', x: GW0[0] + (GW1[0] - GW0[0]) * k, z: GW0[1] + (GW1[1] - GW0[1]) * k }; });
 
 // Day 11 (idea by @elenaabrosimova1968: "MORE toys"): the swing scenes. A spot in the stand's own frame (+z out of its
 // front) as [x, z], or [x, y, z]; SK / SF: the cats sitting in front of it to watch; SPL: you, off to its right
@@ -453,6 +462,45 @@ export const KITTY_DEMOS = {
     friend: { start: { x: SF[0], z: SF[1], heading: facing(SF, SW(0, 0)), mode: 'sit', timer: 60 }, script: [] },
     garden: { plots: GROWN([{ fruit: 'pineapple' }, { fruit: 'dragonfruit', age: 30 }, null, { fruit: 'mangosteen', age: 22 }, null, null]), visits: 1 },
   },
+  // Day 12: the Short's first shot: the plate is still tiles; the lawn bursts out from under the three of them and races
+  // away over the plate, tufts and flowers springing up behind its front
+  grassgrow: {
+    start: () => ({ x: GK[0], z: GK[1], heading: facing(GK, GLENS), mode: 'sit', timer: 60 }),
+    script: [],
+    viewer: () => GLENS,
+    player: { start: { x: GP[0], z: GP[1], heading: facing(GP, GLENS) }, script: [{ t: 1.5, type: 'cheer' }] },
+    friend: { start: { x: GM[0], z: GM[1], heading: facing(GM, GLENS), mode: 'sit', timer: 60 }, script: [] },
+    lawn: { roll: { at: 0.12, x: GROLL[0], z: GROLL[1] } },
+  },
+  // Day 12: you walk across the lawn and it parts round your feet; she trots along beside you
+  grasswalk: {
+    start: () => ({ x: GKW0[0], z: GKW0[1], heading: facing(GKW0, GKW1), mode: 'idle', timer: 60 }),
+    script: [{ t: 0.2, type: 'walk', x: GKW1[0], z: GKW1[1] }],
+    viewer: () => [0, 34],
+    player: { start: { x: GW0[0], z: GW0[1], heading: facing(GW0, GW1) }, script: GLEGS },
+  },
+  // Day 12: the ball kicked across the lawn, and her racing after it through the grass (Day 10's kick, filmed low)
+  grasskick: {
+    start: (...a) => KITTY_DEMOS.toykick.start(...a),
+    script: [{ t: 0.05, type: 'wear', id: 'toyball' }, { t: 0.1, type: 'drop', x: KB[0], z: KB[1] }],
+    viewer: () => [0, 30],
+    player: { start: { x: KP0[0], z: KP0[1], heading: facing(KP0, KB) }, script: [{ t: 0.25, type: 'go', x: KP1[0], z: KP1[1] }] },
+  },
+  // Day 12: a breezy moment: she sits in the lawn among the daisies while gusts roll across it; Mochi beside her
+  grasswind: {
+    start: () => ({ x: GK[0], z: GK[1], heading: facing(GK, [GK[0] - 3, GK[1] + 20]), mode: 'sit', timer: 60 }),
+    script: [],
+    viewer: () => [GK[0] - 3, GK[1] + 20],
+    friend: { start: { x: GM[0] + 2, z: GM[1] - 1, heading: facing([GM[0] + 2, GM[1] - 1], [GK[0] - 3, GK[1] + 20]), mode: 'sit', timer: 60 }, script: [] },
+  },
+  // Day 12: the poster: the three of you on the new lawn, the cottage and the garden behind
+  grassposter: {
+    start: () => ({ x: GK[0], z: GK[1], heading: facing(GK, [GK[0] + 1, GK[1] + 20]), mode: 'sit', timer: 60 }),
+    script: [],
+    viewer: () => [GK[0] + 1, GK[1] + 20],
+    player: { start: { x: GP[0], z: GP[1], heading: facing(GP, [GP[0] - 2, GP[1] + 20]) }, script: [] },
+    friend: { start: { x: GM[0], z: GM[1], heading: facing(GM, [GM[0] + 3, GM[1] + 20]), mode: 'sit', timer: 60 }, script: [] },
+  },
   // she strolls across the plate; the camera tracks alongside
   kittywalk: {
     start: () => ({ x: -16, z: 2, heading: Math.PI / 2, mode: 'idle' }),
@@ -604,6 +652,21 @@ export function demoPose(name, t, home, kitty = null) {
     const k = easeInOut(t / 8);
     return { position: SWP(lerp(12.8, 11.6, k), lerp(4.8, 5.2, k), lerp(9.2, 8.6, k)), look: SWP(lerp(-1.7, -1.3, k), lerp(5.0, 5.4, k), lerp(2.9, 2.5, k)), shift: 0 };
   }
+  if (name === 'grassgrow' || name === 'grasswind' || name === 'grassposter') {
+    // Day 12: low behind the three of them, looking out over the plate: the lawn bursts out from under them and races
+    // away toward the garden, the swing and the shop; the lens rises a little as it goes, so the far lawn opens up
+    if (name === 'grassgrow') {
+      // in front of them, low, the garden, the swing and the shop behind them: the lawn bursts out from under them,
+      // races at the lens and away behind them to the horizon; the lens rises a little as it passes underneath
+      const k = easeInOut(t / 5.5);
+      return { position: [GLENS[0] + lerp(0, -1.5, k), lerp(3.4, 5.6, k), GLENS[1] + lerp(0, 3, k)], look: [GROLL[0] - 0.5, lerp(3.4, 2.8, k), GROLL[1] - 5], shift: 0 };
+    }
+    // the wind and the poster: in front of them, low (the camera is at their eye height, the daisies close by)
+    const tall = home.fov > 58;
+    if (name === 'grassposter') return tall ? { position: [1.4, 3.6, GK[1] + 33], look: [1.4, 6.8, GK[1]], shift: 0 } : { position: [GK[0] + 2, 3.4, GK[1] + 19], look: [GK[0] + 1, 4.2, GK[1]], shift: 0 };
+    const k = easeInOut(t / 8);
+    return { position: [GK[0] - lerp(5, 3.6, k), lerp(2.2, 2.6, k), GK[1] + lerp(15, 12, k)], look: [GK[0] - 2, 2.8, GK[1]], shift: 0 };
+  }
   if (name === 'homebed') {
     // the dollhouse view: high in front of the open front, looking down into the room; a slow push in and across,
     // from your bed and hers to the basket as Mochi curls up
@@ -666,6 +729,21 @@ export function demoPose(name, t, home, kitty = null) {
     // (close at first, so you are big enough as you kick; then it backs away as the ball and she come at it)
     const dx = KC[0] - KB[0], dz = KC[1] - KB[1], dd = Math.hypot(dx, dz), back = lerp(17, 46, easeInOut((t - 1.25) / 2.6));
     return { position: [KB[0] + (dx / dd) * back, lerp(3.0, 3.6, k), KB[1] + (dz / dd) * back], look: L, shift: 0 };
+  }
+  if (name === 'grasskick' && kitty.player) {
+    // Day 12: the kick, low in the grass and from the side: the lens just above the blades, the ball and her racing
+    // across the frame through the lawn, the grass parting behind them
+    const p = kitty.player, y = kitty.yarn || { x: KB[0], z: KB[1] };
+    const k = easeInOut((t - 0.8) / 2.2);
+    const mx = lerp(lerp(p.x, KB[0], 0.6), lerp(y.x, kx, 0.5), k), mz = lerp(lerp(p.z, KB[1], 0.6), lerp(y.z, kz, 0.5), k);
+    return { position: [mx - 6, lerp(1.7, 2.1, k), mz + lerp(19, 24, k)], look: [mx, lerp(2.2, 2.0, k), mz], shift: 0 };
+  }
+  if (name === 'grasswalk' && kitty.player) {
+    // Day 12: you and her walk at the lens through the lawn; it backs away ahead of you, low, the near grass big and
+    // soft in front of it, the grass parting round your feet and her paws
+    const p = kitty.player;
+    const mx = (p.x + kx) / 2, mz = Math.max(p.z, kz);
+    return { position: [mx + 1.2, 2.3, mz + 15], look: [mx, 2.9, mz], shift: 0 };
   }
   if (name === 'kitty') {
     // a spiral down from 70 m over her to 16 m in front, eyes level with her chest; then a slow drift

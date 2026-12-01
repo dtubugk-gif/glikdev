@@ -28,6 +28,8 @@ const FILES = {
   uiOpen: ['sounds/uiopen.mp3'], uiClose: ['sounds/uiclose.mp3'], uiOk: ['sounds/uiok.mp3'], nope: ['sounds/nope.mp3'],
   // you, and the cats moving
   footstep: ['sounds/footstep1.mp3', 'sounds/footstep2.mp3', 'sounds/footstep3.mp3', 'sounds/footstep4.mp3', 'sounds/footstep5.mp3'],
+  // Day 12: your steps on the lawn (art/day12/sounds): blades brushed aside and crushed, heel then toe
+  grassstep: ['sounds/grassstep1.mp3', 'sounds/grassstep2.mp3', 'sounds/grassstep3.mp3', 'sounds/grassstep4.mp3', 'sounds/grassstep5.mp3'],
   paw: ['sounds/paw1.mp3', 'sounds/paw2.mp3', 'sounds/paw3.mp3', 'sounds/paw4.mp3'],
   land: ['sounds/land1.mp3', 'sounds/land2.mp3', 'sounds/land3.mp3'],
   leap: ['sounds/leap1.mp3', 'sounds/leap2.mp3', 'sounds/leap3.mp3'],
@@ -93,7 +95,7 @@ const FAM = {
   click: { pitch: 0.6, level: 1, send: 0, cap: 2 }, tick: { pitch: 0.6, level: 1, send: 0, cap: 2 },
   uiOpen: { pitch: 0.3, send: 0, cap: 1 }, uiClose: { pitch: 0.3, send: 0, cap: 1 }, uiOk: { send: 0.04, cap: 1 },
   nope: { send: 0.04, cap: 1 },
-  footstep: { pitch: 0.7, level: 1.5, send: 0.04, cap: 2 }, paw: { pitch: 0.8, level: 1.5, send: 0.04, cap: 4 },
+  footstep: { pitch: 0.7, level: 1.5, send: 0.04, cap: 2 }, grassstep: { pitch: 0.8, level: 1.5, send: 0.03, cap: 2 }, paw: { pitch: 0.8, level: 1.5, send: 0.04, cap: 4 },
   land: { pitch: 0.6, level: 1, send: 0.06, cap: 2 }, leap: { pitch: 0.8, level: 1, send: 0.05, cap: 2 },
   hop: { pitch: 0.8, level: 1, send: 0.05, cap: 2 }, dust: { pitch: 1, level: 1.5, send: 0.04, cap: 2 },
   tumble: { pitch: 0.6, level: 1, send: 0.06, cap: 2 }, playbow: { pitch: 0.7, level: 1, send: 0.05, cap: 2 },
@@ -120,7 +122,7 @@ const FAM = {
 // stand-ins while a recording loads (or if it cannot): never for a voice
 const STAND_IN = {
   click: [S.click, 3], tick: [S.tick, 3], uiOpen: [S.pop, 1], uiClose: [S.pop, 1], uiOk: [S.coin, 1], nope: [S.nope, 1],
-  footstep: [S.footstep, 4], paw: [S.step, 4], land: [S.step, 2], leap: [S.swat, 1], hop: [S.swat, 1], dust: [S.step, 2],
+  footstep: [S.footstep, 4], grassstep: [S.footstep, 4], paw: [S.step, 4], land: [S.step, 2], leap: [S.swat, 1], hop: [S.swat, 1], dust: [S.step, 2],
   tumble: [S.thud, 1], playbow: [S.step, 2], nuzzle: [S.swat, 1], pet: [S.swat, 1], boop: [S.pop, 3], heart: [S.pop, 3],
   thud: [S.thud, 1], swat: [S.swat, 1], toss: [S.swat, 1], squeak: [S.squeak, 3], crunch: [S.bite, 3], bowl: [S.thud, 1],
   refill: [S.bite, 2], jingle: [S.bell, 2], token: [S.coin, 3], buy: [S.buy, 1], wear: [S.wear, 1], sparkle: [S.coin, 3],
@@ -473,7 +475,7 @@ export function createKittyAudio(o = {}) {
           play('click', 1);
           break;
         // ---- you
-        case 'footstep': play('footstep', e.strong ? 1.4 : 1, { rate: e.strong ? 0.97 : 1 }); break;
+        case 'footstep': play(e.grass ? 'grassstep' : 'footstep', e.strong ? 1.4 : 1, { rate: e.strong ? 0.97 : 1 }); break;   // (Day 12: on the lawn)
         // ---- the atom bombs
         case 'bomb-fall': play('bombFall', 1, at()); break;
         case 'bomb-land': play('bombLand', 1, at()); duck(3, 0.7); break;

@@ -1,0 +1,282 @@
+{
+ "units": "metres, real cat-world size, Blender Z up (the GLB is Y up); the game draws cat-world models x14",
+ "scale": 14.0,
+ "glb": {
+  "file": "lawn.glb",
+  "bytes": 127604,
+  "material": "M_Lawn",
+  "atlas": "T_LawnTuft_BaseColor 1024 (WebP, embedded) + a 512 roughness picture (glTF metallicRoughness: G = roughness, metal 0)",
+  "doubleSided": true,
+  "note": "every mesh is its own node at the origin (identity transform), origin on the ground at the clump's centre; normals are bent toward up on purpose (do not recompute them, and do not let a DoubleSide material flip them on back faces)"
+ },
+ "color0": {
+  "R": "bend weight: 0 at the root -> 1 at the tip, smooth along each blade / stem; a whole flower head carries the value of its stem's top (1)",
+  "G": "a random 0..1 per blade / leaf / petal (constant along it): for hue and brightness variation",
+  "B": "1 = petals, flower heads and seed heads (do not tint these green); 0 = green parts (blades, leaves, stems, sepals)",
+  "A": "1",
+  "space": "linear floats, written as COLOR_0 (not a colour: do not multiply the texture by it; set material.vertexColors = false or read it only in your shader)"
+ },
+ "meshes": {
+  "Buttercup": {
+   "tris": 173,
+   "verts": 172,
+   "height": 0.0652,
+   "radius": 0.0241,
+   "heightGame": 0.913,
+   "radiusGame": 0.337,
+   "flowerShare": 0.564
+  },
+  "Clover": {
+   "tris": 135,
+   "verts": 160,
+   "height": 0.023,
+   "radius": 0.0272,
+   "heightGame": 0.322,
+   "radiusGame": 0.38,
+   "flowerShare": 0.0
+  },
+  "Clover_LOD1": {
+   "tris": 40,
+   "verts": 72,
+   "height": 0.0262,
+   "radius": 0.0295,
+   "heightGame": 0.367,
+   "radiusGame": 0.413,
+   "flowerShare": 0.0
+  },
+  "CloverFlower": {
+   "tris": 194,
+   "verts": 193,
+   "height": 0.051,
+   "radius": 0.026,
+   "heightGame": 0.714,
+   "radiusGame": 0.364,
+   "flowerShare": 0.523
+  },
+  "Daisy": {
+   "tris": 174,
+   "verts": 208,
+   "height": 0.0441,
+   "radius": 0.024,
+   "heightGame": 0.617,
+   "radiusGame": 0.337,
+   "flowerShare": 0.774
+  },
+  "TuftA": {
+   "tris": 156,
+   "verts": 208,
+   "height": 0.0416,
+   "radius": 0.0395,
+   "heightGame": 0.582,
+   "radiusGame": 0.553,
+   "flowerShare": 0.0
+  },
+  "TuftA_LOD1": {
+   "tris": 55,
+   "verts": 77,
+   "height": 0.0429,
+   "radius": 0.0346,
+   "heightGame": 0.6,
+   "radiusGame": 0.485,
+   "flowerShare": 0.0
+  },
+  "TuftB": {
+   "tris": 138,
+   "verts": 174,
+   "height": 0.0554,
+   "radius": 0.0541,
+   "heightGame": 0.776,
+   "radiusGame": 0.757,
+   "flowerShare": 0.0
+  },
+  "TuftB_LOD1": {
+   "tris": 50,
+   "verts": 70,
+   "height": 0.046,
+   "radius": 0.058,
+   "heightGame": 0.643,
+   "radiusGame": 0.812,
+   "flowerShare": 0.0
+  },
+  "TuftC": {
+   "tris": 166,
+   "verts": 184,
+   "height": 0.0668,
+   "radius": 0.05,
+   "heightGame": 0.935,
+   "radiusGame": 0.699,
+   "flowerShare": 0.141
+  },
+  "TuftC_LOD1": {
+   "tris": 57,
+   "verts": 74,
+   "height": 0.065,
+   "radius": 0.0483,
+   "heightGame": 0.909,
+   "radiusGame": 0.677,
+   "flowerShare": 0.203
+  }
+ },
+ "lodOf": {
+  "TuftA_LOD1": "TuftA",
+  "TuftB_LOD1": "TuftB",
+  "TuftC_LOD1": "TuftC",
+  "Clover_LOD1": "Clover"
+ },
+ "suggestedMix": {
+  "TuftA": 0.6,
+  "TuftB": 0.26,
+  "TuftC": 0.05,
+  "Clover": 0.05,
+  "Daisy": 0.02,
+  "Buttercup": 0.01,
+  "CloverFlower": 0.01
+ },
+ "textures": {
+  "folder": "models/lawn/",
+  "lawn": {
+   "baseColor": "T_Lawn_BaseColor.jpg",
+   "normal": "T_Lawn_Normal.png",
+   "roughness": "T_Lawn_Roughness.png",
+   "ao": "T_Lawn_AO.png",
+   "phone": "the same names with _1k before the extension (1024)",
+   "size": 2048,
+   "tileGame": [
+    4.0,
+    4.0
+   ],
+   "tileReal": [
+    0.28571,
+    0.28571
+   ],
+   "wraps": "both ways (RepeatWrapping)",
+   "normalConvention": "OpenGL (+Y up), tangent space; U = world X, V = up in the picture. B is 1 everywhere: R and G hold the slopes, and normalize(rgb * 2 - 1) is the normal (three.js normalMap does exactly that)",
+   "baseColorNote": "no sun direction baked in: only soft sky shade between the blades",
+   "meanRoughness": 0.867,
+   "meanAO": 0.658
+  },
+  "turf": {
+   "baseColor": "T_Turf_BaseColor.jpg",
+   "normal": "T_Turf_Normal.png",
+   "roughness": "T_Turf_Roughness.png",
+   "size": [
+    1024,
+    256
+   ],
+   "tileGame": [
+    4.0,
+    1.0
+   ],
+   "tileReal": [
+    0.28571,
+    0.07143
+   ],
+   "wraps": "U only (RepeatWrapping in U, ClampToEdge in V)",
+   "uv": "U along the edge; V = 0 at the bottom of the side, 1 at the top (the grass fringe)",
+   "normalConvention": "OpenGL (+Y up): U -> along the edge, V -> up, Z -> out of the side"
+  },
+  "bytes": {
+   "T_Lawn_AO.png": 768656,
+   "T_Lawn_AO_1k.png": 308111,
+   "T_Lawn_BaseColor.jpg": 1323736,
+   "T_Lawn_BaseColor_1k.jpg": 461308,
+   "T_Lawn_Normal.png": 3538925,
+   "T_Lawn_Normal_1k.png": 1289215,
+   "T_Lawn_Roughness.png": 132162,
+   "T_Lawn_Roughness_1k.png": 58961,
+   "T_Turf_BaseColor.jpg": 79951,
+   "T_Turf_Normal.png": 425228,
+   "T_Turf_Roughness.png": 85305
+  }
+ },
+ "palette": {
+  "lawn": {
+   "linear": [
+    0.1071,
+    0.2735,
+    0.0378
+   ],
+   "srgb": [
+    0.3609,
+    0.5597,
+    0.2144
+   ],
+   "hex": "#5c8f37",
+   "note": "the average of T_Lawn_BaseColor (averaged in linear light): far-distance colour, environment floor, fog matching"
+  },
+  "turfSoil": {
+   "linear": [
+    0.0608,
+    0.0315,
+    0.0146
+   ],
+   "srgb": [
+    0.2736,
+    0.1948,
+    0.1263
+   ],
+   "hex": "#463220",
+   "note": "the loam in the middle of the side"
+  },
+  "turfDamp": {
+   "linear": [
+    0.0317,
+    0.0144,
+    0.0063
+   ],
+   "srgb": [
+    0.1953,
+    0.125,
+    0.0727
+   ],
+   "hex": "#322013",
+   "note": "the darker damp band at the bottom"
+  },
+  "turfFringe": {
+   "linear": [
+    0.0618,
+    0.1162,
+    0.0217
+   ],
+   "srgb": [
+    0.2757,
+    0.3752,
+    0.1588
+   ],
+   "hex": "#466028",
+   "note": "the top tenth: grass feet and roots"
+  },
+  "bladeVariants": {
+   "fresh": {
+    "middle": "#57962f",
+    "tip": "#8dba48",
+    "share": 0.26
+   },
+   "mid": {
+    "middle": "#4a882c",
+    "tip": "#78aa40",
+    "share": 0.3
+   },
+   "deep": {
+    "middle": "#3a7428",
+    "tip": "#5f9a38",
+    "share": 0.2
+   },
+   "blue": {
+    "middle": "#39703a",
+    "tip": "#5a9548",
+    "share": 0.1
+   },
+   "yellow": {
+    "middle": "#789e36",
+    "tip": "#a8bd52",
+    "share": 0.11
+   },
+   "straw": {
+    "middle": "#9d994f",
+    "tip": "#c5bd70",
+    "share": 0.03
+   }
+  }
+ }
+}

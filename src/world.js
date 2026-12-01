@@ -141,12 +141,12 @@ function makeSky(sunDir) {
 }
 
 /** The light everything is lit by: the painted sky itself, with the plate's colour below (made once). */
-function makeEnvironment(renderer, sky) {
+function makeEnvironment(renderer, sky, ground = PALETTE.plate) {
   const env = new THREE.Scene();
   const dome = new THREE.Mesh(sky.geometry, sky.material);
   dome.frustumCulled = false;
   env.add(dome);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(700, 24), new THREE.MeshBasicMaterial({ color: PALETTE.plate.clone().multiplyScalar(0.8) }));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(700, 24), new THREE.MeshBasicMaterial({ color: ground.clone().multiplyScalar(0.8) }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -12;
   env.add(floor);
@@ -161,26 +161,15 @@ function makeEnvironment(renderer, sky) {
 // The plate's floor: big polished tiles, drawn in the material (the mesh is still Day 1's plate from Blender).
 // One 4 m tile per grid cell, as on Day 1. Seams are anti-aliased from the pixel's own footprint, so they melt
 // away cleanly in the distance instead of shimmering.
-function tileFloor(mat) {
-  mat.map = null;
-  mat.color.copy(PALETTE.plate);
-  mat.roughness = 0.36;
-  mat.metalness = 0;
-  mat.envMapIntensity = 1.0;
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uSeam = { value: PALETTE.seam };
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNor;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNor = normalize(mat3(modelMatrix) * objectNormal);');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-varying vec3 vWPos; varying vec3 vWNor; uniform vec3 uSeam;
+/** The tile floor's GLSL, in pieces (Day 12's lawn shader in grass.js uses them too, for the tiles the lawn rolls
+ *  out over). They read the varyings vWPos / vWNor and write tSeam, tBevel, tTop, tGrain and diffuseColor. */
+export const TILE_GLSL = {
+  common: `varying vec3 vWPos; varying vec3 vWNor; uniform vec3 uSeam;
 float tHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float tNoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(tHash(i), tHash(i + vec2(1.0, 0.0)), u.x), mix(tHash(i + vec2(0.0, 1.0)), tHash(i + vec2(1.0, 1.0)), u.x), u.y); }
-float tSeam; vec2 tBevel; float tTop; float tGrain;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-{
+float tSeam; vec2 tBevel; float tTop; float tGrain;`,
+  color: `{
   tTop = step(0.9, vWNor.y);
   vec2 p = vWPos.xz / 4.0;
   vec2 fw = max(fwidth(p), vec2(1e-5));
@@ -200,11 +189,27 @@ float tSeam; vec2 tBevel; float tTop; float tGrain;`)
   diffuseColor.rgb *= 1.0 + (tone * far + wash * 0.09 + (tGrain - 0.5) * 0.035 * far) * tTop;
   diffuseColor.rgb = mix(diffuseColor.rgb, uSeam, tSeam * 0.85);
   diffuseColor.rgb *= mix(0.62, 1.0, tTop);               // the slab's sides are in shade
-}`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = clamp(roughnessFactor + (tGrain - 0.5) * 0.16 + tSeam * 0.4, 0.2, 1.0);`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-if (tTop > 0.5) normal = normalize(normal + (viewMatrix * vec4(tBevel.x, 0.0, tBevel.y, 0.0)).xyz);`);
+}`,
+  rough: 'roughnessFactor = clamp(roughnessFactor + (tGrain - 0.5) * 0.16 + tSeam * 0.4, 0.2, 1.0);',
+  normal: 'if (tTop > 0.5) normal = normalize(normal + (viewMatrix * vec4(tBevel.x, 0.0, tBevel.y, 0.0)).xyz);',
+};
+
+function tileFloor(mat) {
+  mat.map = null;
+  mat.color.copy(PALETTE.plate);
+  mat.roughness = 0.36;
+  mat.metalness = 0;
+  mat.envMapIntensity = 1.0;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSeam = { value: PALETTE.seam };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNor;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNor = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${TILE_GLSL.common}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${TILE_GLSL.color}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${TILE_GLSL.rough}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${TILE_GLSL.normal}`);
   };
   mat.customProgramCacheKey = () => 'glikdev-tiles';
   mat.needsUpdate = true;
@@ -590,8 +595,17 @@ export async function createWorld({ renderer, modelUrl, phone = false, cine = fa
   }
 
   return {
-    scene, camera, model, plate, sun, sunDir,
+    scene, camera, model, plate, sun, sunDir, hemi, bounce,
     update,
+    /** Day 12: the ground under everything changed colour (the lawn): the sky light's floor and the warm bounce
+     *  from below follow it. ground: the ground's average colour (linear); bounceTint: the light it throws up. */
+    setGroundTone(ground, bounceTint) {
+      if (lit) {
+        try { const old = scene.environment; scene.environment = makeEnvironment(renderer, sky, ground); old?.dispose(); } catch (err) { console.warn('Glikdev: no sky light', err); }
+      }
+      hemi.groundColor.copy(ground);
+      if (bounceTint) bounce.color.copy(bounceTint);
+    },
     setAnimate(on) { animate = on; },
     /** Centre the (smaller, sharper) shadow box on fn() instead of the camera. */
     setShadowFocus(fn, half = 16) {

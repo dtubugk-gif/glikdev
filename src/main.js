@@ -195,6 +195,16 @@ async function start() {
   try { fx = (await fxMod)?.createFX({ scene: world.scene }) ?? null; } catch { fx = null; }
   const fxHead = new THREE.Vector3();
   world.setAnimate(demo ? true : !reducedMotion);
+  // Day 12 (idea by @Darkbacon155: "Add grass to the baseplate and add texture to it"): the plate is a lawn now
+  // (grass.js): a lawn texture on the plate, the cut turf on its sides, and Blender-made tufts and flowers that sway in
+  // the wind and part round you and the cats. It loads with the world, so the old tiles never flash up first.
+  let lawn = null, lawnPushers = null, lawnRoll = null, onLawn = () => false;
+  if (params.get('lawn') !== '0') try {                   // (?lawn=0: the old tiles, to compare)
+    const [{ createLawn }, lawnLogic] = await Promise.all([import('./grass.js'), import('./grasslogic.js')]);
+    lawnPushers = lawnLogic.PUSHERS;
+    onLawn = (x, z) => !!lawn && !lawn.rolling() && lawnLogic.lawnCover(x, z) > 0.4;   // (your steps rustle on it)
+    lawn = await createLawn({ world, renderer, url: stamped, phone: (coarse || innerWidth < 760) && !demo && !short });   // (films: the full lawn)
+  } catch (err) { console.warn('Glikdev: the lawn did not load', err); lawn = null; }
 
   let hinted = false, looked = false;
   // Orbit the centre of the plate. The start view looks along the grid at a slight angle,
@@ -353,10 +363,10 @@ async function start() {
         if (atomBox && demo && demo.startsWith('atom')) list.push(...atomBox.subjects());
         if (demo && (demo.startsWith('garden') || demo.startsWith('parrot'))) { if (garden) list.push(...garden.subjects()); if (parrots) list.push(...parrots.subjects()); }
         if (treats && demo && demo.startsWith('treat')) list.push(...treats.subjects(kitty.t));   // Day 9: the treat in the air
-        if (demo && (demo.startsWith('toy') || demo === 'windupchase')) {                         // Day 10: the toy, and the chest
+        if (demo && (demo.startsWith('toy') || demo === 'windupchase' || demo === 'grasskick')) {  // Day 10: the toy, and the chest
           const y = kitty.brain.yarn;
           if (y) list.push([y.x, y.y, y.z]);
-          if (chest && demo !== 'toykick') list.push([chestMod.CHEST.x, 1.6, chestMod.CHEST.z]);
+          if (chest && demo !== 'toykick' && demo !== 'grasskick') list.push([chestMod.CHEST.x, 1.6, chestMod.CHEST.z]);
         }
         if (blast?.dead(kitty.t)) return [blast.ghostAt(kitty.t)];     // you are a ghost: the lens is on it
       } catch { /* not made yet */ }
@@ -455,7 +465,7 @@ async function start() {
           () => (friend ? friend.circle() : { x: 0, z: 0, r: 0 }),
           ...[0, 1, 2].map((i) => () => (atomBox ? atomBox.circle(i) : { x: 0, z: 0, r: 0 }))],
         script: pd ? pd.script || [] : null,
-        onStep: (running) => { audio?.event({ type: 'footstep', strong: running }); if (running && kitty) fx?.dust(kitty.t, player.x, player.z, 0.42, 3, player.heading + Math.PI); },
+        onStep: (running) => { audio?.event({ type: 'footstep', strong: running, grass: onLawn(player.x, player.z) }); if (running && kitty) fx?.dust(kitty.t, player.x, player.z, 0.42, 3, player.heading + Math.PI); },
         // Day 7: the jump: a push off the ground, and a thump and a puff of dust as you land
         onJump: (what) => {
           if (what === 'bed-land') { audio?.event({ type: 'land' }, 0.7); return; }   // (a soft flop onto the mattress: no dust)
@@ -2360,7 +2370,10 @@ async function start() {
   // hint, until the first tap that does something
   if (showUI && !demo && !short) {
     hintEl.textContent = kitty && player
-      ? (swing || gardenMod) && !toldGarden.swingride && !toldGarden.swingpush   // the day's new thing (Day 11): the parrot's swing
+      ? lawn                                                                  // the day's new thing (Day 12): the lawn
+        ? (coarse ? 'Tap to walk · New: grass! The plate is a lawn now: walk through it and watch it part round you'
+          : 'Click the ground or use WASD to walk · New: grass! The plate is a lawn now: walk through it and watch it part round you and the cats')
+      : (swing || gardenMod) && !toldGarden.swingride && !toldGarden.swingpush   // Day 11: the parrot's swing
         ? (coarse ? 'Tap to walk · New: a swing with a bell for the parrot! When a parrot waits on its perch, tap the swing'
           : 'Click the ground or use WASD to walk · New: a swing with a bell for the parrot, by the garden! When a parrot waits on its perch, click the swing')
       : (!wallet.owns(NEW_ITEM)                                             // Day 10: toys
@@ -2456,6 +2469,36 @@ async function start() {
   let t0 = null, last = null, external = false, skip = false;
   const interest = new THREE.Vector3();
   const lead = [0, 0];                                    // how far the camera leans toward the fish on its line
+  // Day 12: the lawn. Everyone walking through it parts the grass (you, both cats, a toy rolling along the ground).
+  // A recording whose demo rolls the lawn out (demo.js `lawn`) starts on the old tiles; so does the first visit
+  // after Day 12 came out, once, from where you stand.
+  const LAWN_KEY = 'glikdev-lawn';
+  if (lawn) {
+    if (kd?.lawn?.roll) lawnRoll = { ...kd.lawn.roll };
+    else if (live && !reducedMotion) {
+      let seen = false;
+      try { seen = localStorage.getItem(LAWN_KEY) === '1'; } catch { seen = true; }
+      if (!seen) lawnRoll = { at: 1.4, x: null, z: null };
+    }
+    if (lawnRoll) lawn.hold(lawnRoll.x ?? player?.x ?? 0, lawnRoll.z ?? player?.z ?? 0);
+  }
+  const lawnBodies = Array.from({ length: 5 }, () => ({ x: 0, z: 0, r: 0, k: 1 }));
+  function paintLawn(t) {
+    if (lawnRoll && t >= lawnRoll.at) {
+      lawn.rollOut(lawnRoll.at, lawnRoll.x ?? player?.x ?? 0, lawnRoll.z ?? player?.z ?? 0);   // (from its own start: a recording may jump in)
+      lawnRoll = null;
+      if (live) try { localStorage.setItem(LAWN_KEY, '1'); } catch { /* private mode: fine */ }
+    }
+    let n = 0;
+    const put = (x, z, r, k = 1) => { const b = lawnBodies[n++]; b.x = x; b.z = z; b.r = r; b.k = k; };
+    if (player && (live || pd) && !firstPerson) put(player.x, player.z, lawnPushers.you);
+    if (kitty) put(kitty.brain.x, kitty.brain.z, lawnPushers.kitty);
+    if (friend) put(friend.brain.x, friend.brain.z, lawnPushers.friend);
+    const y = kitty?.brain.yarn;
+    if (y && (y.y ?? 0) < 1.2) put(y.x, y.z, lawnPushers.toy, 0.8);
+    lawnBodies.length = 5;
+    lawn.update(reducedMotion && !demo ? 0 : t, camera, lawnBodies.slice(0, n));
+  }
   function step(t, dt) {
     let ks = 0;
     if (kitty && mind && player) kitty.setFriend(player.x, player.z);      // so she can come over to you
@@ -2569,6 +2612,7 @@ async function start() {
     if (kitty) fx?.update(kitty.t);
     chest?.update(kitty ? kitty.t : t);                    // Day 10: the toy chest's lid
     if (house) paintHome(kitty ? kitty.t : t, dt);       // Day 8: the roof lifts while you are inside; walls in the way fade
+    if (lawn) paintLawn(t);                                // Day 12
     world.update(t);
     world.render();
   }
@@ -2581,7 +2625,7 @@ async function start() {
       if (perf.at != null && t0 != null && ts - t0 > 3000) { const d = ts - perf.at; if (d < 250) { perf.sum += d; perf.n++; } }
       perf.at = ts;
       if (perf.n >= 150) {
-        if (perf.sum / perf.n > 24) { world.setQuality('plain'); console.info('Glikdev: plain picture for this device'); }
+        if (perf.sum / perf.n > 24) { world.setQuality('plain'); lawn?.setDetail(0.55); console.info('Glikdev: plain picture for this device'); }
         perf.n = -1;
       }
     }
@@ -2614,6 +2658,7 @@ async function start() {
     get garden() { return garden; }, get parrots() { return parrots; }, get plots() { return plots; }, get gardenMod() { return gardenMod; },
     get treats() { return treats; }, tossTreat: (who) => tossTreat(kitty.t, who), get tossing() { return tossing; },   // Day 9
     get swing() { return swing; }, tapSwing: () => tapSwing(), sendParrot: () => sendParrot(kitty.t),                   // Day 11
+    get lawn() { return lawn; },                                                                                       // Day 12
     /** Screen height fraction (from the top) of the visible horizon: the plate's far edge. */
     horizonFrac() {
       camera.updateMatrixWorld();
